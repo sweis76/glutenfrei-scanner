@@ -14,7 +14,7 @@ const VERDACHT = /gluten|weizen|wheat|\bbl[eé]s?\b|froment|frumento|\btrigo|tar
 
 // Zutaten, die oft Gluten enthalten, ohne dass das Getreide genannt ist.
 // Ohne den Eintrag "glutenfrei" bleibt das Ergebnis dann "unklar".
-const UNGENAU = /paniermehl|panade|paniert|semmel|br[oö]sel|\bmehl\b|\bbrot(?!aufstrich)|\w{3,}(?<!johannis)brot\b|nudel|teigware|\bpasta\b|keks|biskuit|biscuit|cookie|cracker|zwieback|(?<!reis|mais|linsen)waffel|getreide|cereal|c[eé]r[eé]ale|\bbier\b|\bbeer\b|m[uü]sli|breadcrumb|\bbread\b|(?<!(rice|corn|maize|potato) )\bflour\b|\bfarine\b(?! de (riz|ma[iï]s))|chapelure/i;
+const UNGENAU = /paniermehl|panade|paniert|semmel|br[oö]sel|br[oö]tchen|\bmehl\b|\bbrot(?!aufstrich)|\w{3,}(?<!johannis)brot\b|nudel|teigware|\bpasta\b|keks|biskuit|biscuit|cookie|cracker|crouton|crisp|crunch|flakes|zwieback|(?<!reis|mais|linsen)waffel|getreide|cereal|c[eé]r[eé]ale|\bbier\b|\bbeer\b|m[uü]sli|breadcrumb|\bbread\b|(?<!(rice|corn|maize|potato) )\bflour\b|\bfarine\b(?! de (riz|ma[iï]s))|chapelure/i;
 
 // Produktgruppen, die üblicherweise Gluten enthalten
 const GLUTEN_GRUPPEN = new Set([
@@ -68,6 +68,28 @@ const istHaendlernummer = (nummer) => nummer.length === 8 && /^[02]/.test(nummer
 // Sprachen, in denen die Wortsuche oben zuverlässig ist
 const SPRACHEN = ["de", "en", "fr"];
 
+// Eigene Prüfung der Zutatenliste, falls die Datenbank sie nicht lesen konnte. Das kommt vor,
+// wenn Verpackungstext dahinter hängt oder die Sprache falsch eingetragen ist.
+// Jedes Wort der Liste muss hier bekannt sein. Ein einziges fremdes Wort genügt für "unklar".
+const ENDE_DER_LISTE = /(^|[.!;:*]\s*)(mindestens haltbar|zu verbrauchen|ungeöffnet|nach dem öffnen|nach öffnen|gekühlt|kühl |trocken lagern|bei raum|vor wärme|füllmenge|nettofüllmenge|abtropfgewicht|so trennt|wiederverwenden|recycel|bitte recyc|nährwert|durchschnittliche|ohne zusatz|unter schutzatmosphäre|hergestellt in|abgefüllt)/i;
+const BEKANNT = /wasser|salz|zucker|tomate|öl$|öle$|fett|butter|milch|molke|rahm|sahne|joghurt|käse|quark|skyr|kefir|lab$|kultur|bakterien|eigelb|eiklar|ei$|eier$|essig|senf|zwiebel|knoblauch|gurke|paprika|karotte|möhre|kartoffel|mais|reis(?!s)|soja|bohne|erbse|linse|kichererbse|bambus|spross|spinat|sellerie|kürbis|zucchini|aubergine|pilz|champignon|olive|kapern|kokos|mandel|nuss|nüsse|cashew|pistazie|sesam|sonnenblume|raps|palm|leinsamen|kakao|kaffee|tee$|vanill|honig|apfel|äpfel|birne|erdbeer|himbeer|kirsch|brombeer|heidelbeer|johannisbeer|traube|orange|zitrone|limette|limone|mango|maracuja|ananas|banane|pfirsich|aprikose|pflaume|dattel|feige|rosine|cranberr|thunfisch|lachs|hering|makrele|sardine|fisch|garnele|fleisch|speck|leber|gelatine|gewürz|kräuter|pfeffer|chili|curry|kurkuma|ingwer|zimt|basilikum|petersilie|oregano|thymian|rosmarin|dill|schnittlauch|koriander|kümmel|muskat|säure|säuerungs|citrat|pektin|carrageen|guarkern|johannisbrotkern|xanthan|cellulose|lecithin|glyceride|speisefett|emulgator|stabilisator|verdickungs|geliermittel|antioxidations|konservierungs|regulator|ascorb|sorbat|benzoat|carbonat|phosphat|chlorid|farbstoff|carotin|süßungsmittel|aspartam|acesulfam|sucralose|stevio|kohlensäure|taurin|koffein|vitamin|glukose|glucose|fruktose|fructose|laktose|lactose|dextrose|sirup|saft|konzentrat|püree|mark$/i;
+const FUELLWORT = /^(aus|mit|ohne|von|und|oder|in|im|der|die|das|zum|zur|enthält|davon|passiert\w*|gehackt\w*|geschält\w*|getrocknet\w*|geröstet\w*|gemahlen\w*|pasteurisiert\w*|gesalzen\w*|gehärtet\w*|ganz|teilweise|stark|entölt\w*|entrahmt\w*|fettarm\w*|mager\w*|natürlich\w*|pflanzlich\w*|tierisch\w*|mikrobiell\w*|färbend\w*|roh\w*|rot\w*|grün\w*|gelb\w*|schwarz\w*|weiß\w*|frisch\w*|ganze\w*|stücke|scheiben|streifen|pulver|extrakt\w*|mild\w*|nativ\w*|extra|wechselnden|veränderlichen|gewichtsanteilen|anteilen|mono|bio|kontrolliert\w*|biologisch\w*|ökologisch\w*|anbau|landwirtschaft|mittel|farb|säure|prozent)$/i;
+
+function listeSelbstPruefen(text) {
+  let liste = text.normalize("NFC").replace(/&\w+;/g, " ").replace(/[_\u00ad]/g, "").replace(/\s+-\s+(?!und|oder)/g, "");
+  const teile = liste.split(/\bzutaten\s*:/i);
+  if (teile.length > 2) return false;               // mehrere Listen, zum Beispiel für eine Soße
+  liste = teile[teile.length - 1];
+  const ende = liste.search(ENDE_DER_LISTE);
+  const rest = ende < 0 ? "" : liste.slice(ende);
+  // Steht hinten etwas zu Allergenen oder Spuren, soll das ein Mensch lesen.
+  if (/spur|allergi|allergen|enthalten|enthält|trace|contain/i.test(rest)) return false;
+  if (ende >= 0) liste = liste.slice(0, ende);
+  if (liste.split(/[,;]/).length < 3) return false; // zu kurz, um sicher eine echte Liste zu sein
+  const woerter = liste.match(/[a-zäöüßéèêàâîôç]{2,}/gi) || [];
+  return woerter.some((w) => BEKANNT.test(w)) && woerter.every((w) => BEKANNT.test(w) || FUELLWORT.test(w));
+}
+
 // Kern der App: aus den Produktdaten eines der Ergebnisse machen.
 //   "gluten"     enthält Gluten
 //   "glutenfrei" ist als glutenfrei eingetragen, nichts spricht dagegen
@@ -118,8 +140,10 @@ function bewerte(produkt, nummer, bestaetigt = false) {
     const unbekannt = Number(produkt.unknown_ingredients_n) || 0;
     const imNamen = [text("product_name"), text("product_name_de")].map((n) => verdachtsWort(n) || sucheWort(n, UNGENAU)).find(Boolean);
     const ungenau = texte.map((t) => sucheWort(t, UNGENAU)).find(Boolean);
-    if (!lesbar) zweifel.push("Die Zutatenliste gibt es nur in einer Sprache, die die App nicht prüfen kann.");
-    else if (!anzahl || unbekannt / anzahl > 0.34) zweifel.push("Die Zutatenliste in der Datenbank ist unvollständig oder schlecht lesbar.");
+    const gelesen = lesbar && anzahl > 0 && unbekannt / anzahl <= 0.34;
+    const selbstGelesen = !gelesen && texte.every(listeSelbstPruefen);
+    if (!gelesen && !selbstGelesen && !lesbar) zweifel.push("Die Zutatenliste gibt es nur in einer Sprache, die die App nicht prüfen kann.");
+    else if (!gelesen && !selbstGelesen) zweifel.push("Die Zutatenliste in der Datenbank ist unvollständig oder schlecht lesbar.");
     else if (ungenau) zweifel.push(`In den Zutaten steht „${ungenau}“, ohne dass das Getreide klar ist.`);
     else if (imNamen) zweifel.push(`Der Produktname enthält „${imNamen}“, die Zutatenliste erklärt das nicht.`);
     else if (liste("categories_tags").some((k) => GLUTEN_GRUPPEN.has(k)))
@@ -142,4 +166,4 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   };
 }
 
-if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort };
+if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort, listeSelbstPruefen };
