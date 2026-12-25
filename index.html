@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://world.openfoodfacts.org; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Luna’s Glutenfrei Scanner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Luna’s Glutenfrei Scanner</h1></header>
+<main>
+  <section id="scanner" aria-label="Barcode scannen">
+    <div id="sucher">
+      <video id="video" playsinline muted hidden></video>
+      <div id="rahmen" aria-hidden="true"></div>
+      <button id="start" type="button">Barcode scannen</button>
+    </div>
+    <button id="stopp" type="button" class="leise" hidden>Kamera ausschalten</button>
+    <p id="meldung" role="status"></p>
+  </section>
+
+  <section id="ergebnis" aria-live="polite" tabindex="-1" hidden>
+    <div id="urteil"><span id="zeichen" aria-hidden="true"></span><h2 id="titel"></h2><p id="rat"></p></div>
+    <div id="details">
+      <p id="produkt"></p>
+      <ul id="gruende"></ul>
+      <p id="stand"></p>
+      <a id="quelle" target="_blank" rel="noopener noreferrer">Eintrag bei Open Food Facts ansehen</a>
+    </div>
+    <button id="nochmal" type="button">Nächstes Produkt scannen</button>
+  </section>
+
+  <form id="formular">
+    <label for="nummer">Oder Nummer unter dem Barcode eintippen</label>
+    <div class="zeile">
+      <input id="nummer" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="z. B. 13 Ziffern">
+      <button type="submit">Prüfen</button>
+    </div>
+    <label for="foto" class="fotolink">Kamera geht nicht? Foto vom Barcode auswählen</label>
+    <input id="foto" type="file" accept="image/*">
+  </form>
+</main>
+<footer>
+  <p><strong>Die Packung gilt, nicht die App.</strong> Die Daten pflegen Freiwillige. Sie können falsch oder veraltet sein. Prüfe bei Zöliakie immer die Packung.</p>
+  <details>
+    <summary>Datenschutz und Datenquelle</summary>
+    <p>Kamerabilder und Fotos bleiben auf deinem Gerät. Die App speichert keine Scans, setzt keine Cookies und braucht kein Konto.</p>
+    <p>Für die Abfrage schickt dein Browser die Barcodenummer direkt an Open Food Facts in Frankreich. Dabei wird wie bei jeder Webseite auch deine IP-Adresse übertragen. Diese Seite liegt bei GitHub Pages. GitHub speichert die IP-Adressen der Besucher aus Sicherheitsgründen, auch in den USA. Mehr dazu in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">Datenschutzerklärung von GitHub</a>.</p>
+    <p>Produktdaten: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Barcode-Erkennung: zxing-wasm (MIT-Lizenz).</p>
+  </details>
+</footer>
+<script src="lib/zxing_reader.js"></script>
+<script src="regeln.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

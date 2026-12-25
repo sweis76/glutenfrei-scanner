@@ -1,0 +1,17 @@
+const t=require('node:test'),a=require('node:assert');const {bewerte,pruefeBarcode}=require('../regeln.js');
+const N='4000417025005';const p=(o)=>({code:N,product_type:'food',labels_tags:['en:no-gluten'],allergens_tags:[],traces_tags:[],ingredients_tags:['en:rice'],ingredients_text:'Reis, Salz',...o});
+const c=(name,o,w,n=N)=>t(name,()=>a.equal(bewerte(o&&p(o),n).ergebnis,w));
+c('gf',{},'glutenfrei');c('null',null,'unklar');
+c('kein label',{labels_tags:[]},'unklar');c('label fehlt',{labels_tags:undefined},'unklar');
+c('keine zutaten',{ingredients_text:''},'unklar');c('spuren',{traces_tags:['en:gluten']},'unklar');
+c('widerspruch',{allergens_tags:['en:gluten']},'unklar');c('allergen',{labels_tags:[],allergens_tags:['en:gluten']},'gluten');
+c('zutat',{labels_tags:[],ingredients_tags:['en:wheat']},'gluten');c('widerspruch zutat',{ingredients_tags:['en:barley']},'unklar');
+c('text weizen',{ingredients_text:'Weizenmehl'},'unklar');c('text de',{ingredients_text_de:'Gerstenmalz'},'unklar');
+c('weizenstaerke',{ingredients_text:'Weizenstärke'},'unklar');c('buchweizen',{ingredients_text:'Buchweizenmehl, Maltodextrin'},'glutenfrei');
+c('gf hafer',{ingredients_text:'glutenfreie Haferflocken'},'glutenfrei');c('hafer',{ingredients_text:'Haferflocken'},'unklar');
+c('spuren text',{ingredients_text:'Reis. Kann Spuren von Gluten enthalten'},'unklar');c('traces weizen',{traces_tags:['de:weizen']},'unklar');
+c('anderer code',{code:'123'},'unklar');c('kosmetik',{product_type:'beauty'},'unklar');
+c('haendler',{code:'20005733'},'unklar','20005733');c('haendler gluten',{code:'20005733',labels_tags:[],allergens_tags:['en:gluten']},'gluten','20005733');
+c('fuehrende null',{code:'012345678905'},'glutenfrei','0012345678905');
+t('pruefziffer',()=>{a.equal(pruefeBarcode('3017620422003'),'3017620422003');a.equal(pruefeBarcode('3017620422004'),null);a.equal(pruefeBarcode('012345678905'),'0012345678905');a.equal(pruefeBarcode('12'),null);a.equal(pruefeBarcode('4 000417 025005'),N)});
+c('nicht gf',{ingredients_text:'Reis. Nicht glutenfrei'},'unklar');
