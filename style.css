@@ -16,7 +16,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #urteil h2{font-size:34px;line-height:1.08;margin:8px 0;hyphens:manual}
 #urteil p{margin:0}
 #zeichen{display:grid;place-items:center;width:52px;height:52px;border:3px solid;border-radius:50%;font-size:30px;font-weight:700;line-height:1}
-.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil{background:#ffd043;color:#241c00}.fehler #urteil{background:#46525e}
+.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil{background:#ffd043;color:#241c00}.keine #urteil{background:#1d4f91}.frage #urteil{background:#46525e}.fehler #urteil{background:#46525e}
 #details{padding:16px 20px;border:1px solid var(--linie);border-top:0;border-radius:0 0 18px 18px;overflow-wrap:anywhere}
 #produkt{margin:0;font-weight:650;font-size:19px}
 #gruende{padding-left:1.2em;margin:10px 0}
@@ -31,3 +31,6 @@ input[type=file]{width:100%;font-family:inherit;font-size:16px;min-height:44px}
 footer{margin-top:30px;padding-top:16px;border-top:1px solid var(--linie);font-size:15px}
 summary{min-height:44px;padding:10px 0;cursor:pointer}
 a{color:inherit;display:inline-block;padding:4px 0}
+#rueckfrage{margin-top:14px}#rueckfrage button{flex:1}
+#gruende:empty{display:none}
+.keine #urteil h2{font-size:28px}

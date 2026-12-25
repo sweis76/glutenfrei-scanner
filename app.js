@@ -6,7 +6,8 @@ const FELDER = [
   "code", "product_type", "product_name", "product_name_de", "brands", "quantity",
   "allergens_tags", "traces_tags", "labels_tags", "ingredients_tags",
   "ingredients_text", "ingredients_text_de", "ingredients_text_en", "ingredients_text_fr",
-  "last_modified_t",
+  "ingredients_text_it", "ingredients_text_es", "ingredients_text_nl", "lang", "ingredients_n",
+  "unknown_ingredients_n", "categories_tags", "last_modified_t",
 ].join(",");
 const LESE_OPTIONEN = { formats: ["EAN13", "EAN8", "UPCA"], maxNumberOfSymbols: 1, tryHarder: true };
 
@@ -129,6 +130,8 @@ async function pruefe(nummer) {
 const TEXTE = {
   glutenfrei: ["✓", "Laut Angaben glutenfrei", "Vergleiche trotzdem mit der Packung."],
   gluten: ["✕", "Enthält Gluten", "Laut den eingetragenen Angaben."],
+  keine: ["i", "Keine glutenhaltigen Zutaten gefunden", "Nicht als glutenfrei bestätigt. Spuren sind möglich, bitte Packung prüfen."],
+  frage: ["?", "Ist es dieses Produkt?", "Vergleiche Name und Marke mit der Packung."],
   unklar: ["?", "Unklar", "Bitte Packung prüfen."],
   fehler: ["!", "Keine Antwort", "Es gibt noch kein Ergebnis."],
 };
@@ -140,7 +143,13 @@ function zeige({ ergebnis, gruende, produkt }, nummer) {
   el("ergebnis").className = ergebnis;
   el("zeichen").textContent = zeichen;
   el("titel").textContent = titel;
-  el("rat").textContent = rat;
+  // Bei "unklar" steht der wichtigste Grund gleich oben.
+  el("rat").textContent = ergebnis === "unklar" ? `${gruende[0]} ${rat}` : rat;
+  if (ergebnis === "unklar") gruende = gruende.slice(1);
+  el("rueckfrage").hidden = ergebnis !== "frage";
+  el("nochmal").hidden = ergebnis === "frage";
+  el("ja").onclick = () => zeige({ ...bewerte(produkt, nummer, true), produkt }, nummer);
+  el("nein").onclick = () => zeige({ ergebnis: "unklar", gruende: ["Die Datenbank kennt unter dieser Nummer nur ein anderes Produkt."] }, nummer);
   // textContent zeigt fremde Daten immer als reinen Text an, nie als Programmcode.
   const marke = Array.isArray(produkt?.brands) ? produkt.brands.join(", ") : produkt?.brands;
   const name = [produkt?.product_name_de || produkt?.product_name, marke, produkt?.quantity].filter(Boolean).join(", ");

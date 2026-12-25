@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>Luna’s Glutenfrei Scanner</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header><h1>Luna’s Glutenfrei Scanner</h1></header>
@@ -30,6 +30,10 @@
       <ul id="gruende"></ul>
       <p id="stand"></p>
       <a id="quelle" target="_blank" rel="noopener noreferrer">Eintrag bei Open Food Facts ansehen</a>
+    </div>
+    <div id="rueckfrage" class="zeile" hidden>
+      <button id="ja" type="button">Ja, genau dieses</button>
+      <button id="nein" type="button">Nein</button>
     </div>
     <button id="nochmal" type="button">Nächstes Produkt scannen</button>
   </section>
@@ -54,7 +58,7 @@
   </details>
 </footer>
 <script src="lib/zxing_reader.js"></script>
-<script src="regeln.js"></script>
-<script src="app.js"></script>
+<script src="regeln.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

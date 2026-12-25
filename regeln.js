@@ -10,7 +10,19 @@ const GLUTEN_ZUTATEN = new Set([
 ]);
 
 // Wörter, bei denen "glutenfrei" nicht mehr ohne Zweifel gelten kann
-const VERDACHT = /gluten|weizen|wheat|\bbl[eé]s?\b|froment|frumento|\btrigo|tarwe|roggen|\brye\b|seigle|segale|centeno|gerste|barley|\borge\b|\borzo\b|cebada|dinkel|spelt|[eé]peautre|farro|hafer|\boats?\b|avoine|avena|malz|\bmalt|gr[uü]nkern|emmer\b|einkorn|kamut|khorasan|triticale|seitan|bulgur|couscous|semolina|grie(ß|ss)/i;
+const VERDACHT = /gluten|weizen|wheat|\bbl[eé]s?\b|froment|frumento|\btrigo|tarwe|roggen|\brye\b|seigle|segale|centeno|gerste|barley|\borge\b|\borzo\b|cebada|dinkel|spelt|[eé]peautre|farro|hafer|\boats?\b|avoine|avena|malz|\bmalt|gr[uü]nkern|emmer\b|einkorn|kamut|khorasan|triticale|seitan|bulgur|couscous|semolina|grie(ß|ss)|graupen/i;
+
+// Zutaten, die oft Gluten enthalten, ohne dass das Getreide genannt ist.
+// Ohne den Eintrag "glutenfrei" bleibt das Ergebnis dann "unklar".
+const UNGENAU = /paniermehl|panade|paniert|semmel|br[oö]sel|\bmehl\b|\bbrot(?!aufstrich)|\w{3,}(?<!johannis)brot\b|nudel|teigware|\bpasta\b|keks|biskuit|biscuit|cookie|cracker|zwieback|(?<!reis|mais|linsen)waffel|getreide|cereal|c[eé]r[eé]ale|\bbier\b|\bbeer\b|m[uü]sli|breadcrumb|\bbread\b|(?<!(rice|corn|maize|potato) )\bflour\b|\bfarine\b(?! de (riz|ma[iï]s))|chapelure/i;
+
+// Produktgruppen, die üblicherweise Gluten enthalten
+const GLUTEN_GRUPPEN = new Set([
+  "en:breads", "en:beers", "en:pastas", "en:biscuits", "en:biscuits-and-cakes", "en:cakes",
+  "en:breakfast-cereals", "en:cereals-and-their-products", "en:flours", "en:pizzas", "en:pastries",
+  "en:viennoiseries", "en:crackers", "en:noodles", "en:breaded-products", "en:plant-based-milk-from-oat",
+  "en:oat-based-drinks", "en:mueslis",
+]);
 
 // Harmlose Ausdrücke, die solche Wörter enthalten. Sie werden vor der Suche entfernt.
 const HARMLOS = [
@@ -22,14 +34,20 @@ const HARMLOS = [
   /malto[\s-]?dextrin\w*/gi, /maltit\w*/gi, /maltose/gi,
 ];
 
-function verdachtsWort(text) {
-  const verneint = String(text).match(/\b(nicht|not|non|pas)[\s-]+(gluten[\s-]?fr|sans[\s-]gluten)[a-z]*/i);
-  if (verneint) return verneint[0];
-  let rest = String(text);
-  for (const ausdruck of HARMLOS) rest = rest.replace(ausdruck, " ");
-  const treffer = rest.match(VERDACHT);
-  return treffer ? treffer[0] : null;
+function sucheWort(text, ausdruck) {
+  // Unterstriche und weiche Trennzeichen stören die Suche. Getrennte Wörter
+  // wie "Wei- zenmehl" werden zusätzlich zusammengesetzt durchsucht.
+  const sauber = String(text).normalize("NFC").replace(/[_\u00ad]/g, "");
+  for (let rest of [sauber, sauber.replace(/\s*-\s+/g, "")]) {
+    const verneint = rest.match(/\b(nicht|not|non|pas)[\s-]+(gluten[\s-]?fr|sans[\s-]gluten)[a-z]*/i);
+    if (verneint) return verneint[0];
+    for (const harmlos of HARMLOS) rest = rest.replace(harmlos, " ");
+    const treffer = rest.match(ausdruck);
+    if (treffer) return treffer[0];
+  }
+  return null;
 }
+const verdachtsWort = (text) => sucheWort(text, VERDACHT);
 
 // Prüft Länge und Prüfziffer. Gibt die Nummer zurück oder null.
 function pruefeBarcode(eingabe) {
@@ -42,13 +60,21 @@ function pruefeBarcode(eingabe) {
   return (10 - (summe % 10)) % 10 === pruefziffer ? nummer : null;
 }
 
-// Händler vergeben diese Nummern selbst. Zwei Läden können dieselbe Nummer nutzen.
-function istHaendlernummer(nummer) {
-  return nummer.length === 8 ? /^[02]/.test(nummer) : /^(2|02|04)/.test(nummer);
-}
+// Nummern für die Frischetheke. Sie stehen für Gewicht oder Preis, nicht für ein Produkt.
+const istThekennummer = (nummer) => nummer.length === 13 && /^(2|02|04)/.test(nummer);
+// Kurze Nummern vergeben Händler selbst. Zwei Läden können dieselbe Nummer nutzen.
+const istHaendlernummer = (nummer) => nummer.length === 8 && /^[02]/.test(nummer);
 
-// Kern der App: aus den Produktdaten eines der drei Ergebnisse machen.
-function bewerte(produkt, nummer) {
+// Sprachen, in denen die Wortsuche oben zuverlässig ist
+const SPRACHEN = ["de", "en", "fr"];
+
+// Kern der App: aus den Produktdaten eines der Ergebnisse machen.
+//   "gluten"     enthält Gluten
+//   "glutenfrei" ist als glutenfrei eingetragen, nichts spricht dagegen
+//   "keine"      nicht als glutenfrei eingetragen, aber in den Zutaten wurde kein Gluten gefunden
+//   "frage"      Händlernummer: erst fragen, ob es wirklich dieses Produkt ist
+//   "unklar"     alles andere, mit Grund
+function bewerte(produkt, nummer, bestaetigt = false) {
   const unklar = (...gruende) => ({ ergebnis: "unklar", gruende });
   if (!produkt || typeof produkt !== "object") return unklar("Zu diesem Produkt gibt es keine Daten.");
 
@@ -63,10 +89,9 @@ function bewerte(produkt, nummer) {
   const spuren = liste("traces_tags");
   const labels = liste("labels_tags");
   const zutaten = liste("ingredients_tags");
+  const text = (feld) => String(produkt[feld] ?? "").trim();
   const texte = Object.keys(produkt)
-    .filter((feld) => /^ingredients_text(_[a-z]{2})?$/.test(feld))
-    .map((feld) => String(produkt[feld] ?? "").trim())
-    .filter(Boolean);
+    .filter((feld) => /^ingredients_text(_[a-z]{2})?$/.test(feld)).map(text).filter(Boolean);
 
   const sagtGlutenfrei = labels.includes("en:no-gluten");
   const belege = [];
@@ -75,7 +100,7 @@ function bewerte(produkt, nummer) {
   if (zutaten.some((z) => GLUTEN_ZUTATEN.has(z))) belege.push("In der Zutatenliste steht glutenhaltiges Getreide.");
 
   if (belege.length && sagtGlutenfrei)
-    return unklar("Die Angaben widersprechen sich: Das Produkt ist als glutenfrei eingetragen, aber es gibt auch Hinweise auf Gluten.", ...belege);
+    return unklar("Die Angaben widersprechen sich.", "Das Produkt ist als glutenfrei eingetragen.", ...belege);
   if (belege.length) return { ergebnis: "gluten", gruende: belege };
 
   // Ab hier gibt es keinen sicheren Beleg für Gluten. Jeder Zweifel führt zu "unklar".
@@ -83,15 +108,37 @@ function bewerte(produkt, nummer) {
   if (spuren.includes("en:gluten")) zweifel.push("Das Produkt kann Spuren von Gluten enthalten.");
   const wort = [...texte, ...allergene, ...spuren, ...zutaten, ...labels].map(verdachtsWort).find(Boolean);
   if (wort && !zweifel.length) zweifel.push(`In den Angaben steht „${wort}“. Das kann auf Gluten hinweisen.`);
-  if (!sagtGlutenfrei) zweifel.push("Das Produkt ist nicht als glutenfrei eingetragen.");
-  if (!texte.length) zweifel.push("Die Zutatenliste fehlt.");
-  if (istHaendlernummer(nummer))
-    zweifel.push("Diese Nummer vergibt der Händler selbst. Ein anderer Laden kann sie für ein anderes Produkt nutzen.");
+  if (!texte.length) zweifel.push("Die Zutatenliste fehlt in der Datenbank.");
+  if (istThekennummer(nummer)) zweifel.push("Das ist eine Nummer der Frischetheke. Sie steht nicht für ein bestimmtes Produkt.");
+
+  // Ohne den Eintrag "glutenfrei" muss die Zutatenliste selbst verlässlich sein.
+  if (!sagtGlutenfrei && !zweifel.length) {
+    const lesbar = SPRACHEN.some((s) => text("ingredients_text_" + s) || (produkt.lang === s && text("ingredients_text")));
+    const anzahl = Number(produkt.ingredients_n) || 0;
+    const unbekannt = Number(produkt.unknown_ingredients_n) || 0;
+    const imNamen = [text("product_name"), text("product_name_de")].map((n) => verdachtsWort(n) || sucheWort(n, UNGENAU)).find(Boolean);
+    const ungenau = texte.map((t) => sucheWort(t, UNGENAU)).find(Boolean);
+    if (!lesbar) zweifel.push("Die Zutatenliste gibt es nur in einer Sprache, die die App nicht prüfen kann.");
+    else if (!anzahl || unbekannt / anzahl > 0.34) zweifel.push("Die Zutatenliste in der Datenbank ist unvollständig oder schlecht lesbar.");
+    else if (ungenau) zweifel.push(`In den Zutaten steht „${ungenau}“, ohne dass das Getreide klar ist.`);
+    else if (imNamen) zweifel.push(`Der Produktname enthält „${imNamen}“, die Zutatenliste erklärt das nicht.`);
+    else if (liste("categories_tags").some((k) => GLUTEN_GRUPPEN.has(k)))
+      zweifel.push("Solche Produkte enthalten meist Gluten, in der Zutatenliste steht aber nichts dazu.");
+  }
   if (zweifel.length) return unklar(...zweifel);
 
-  return {
+  if (istHaendlernummer(nummer) && !bestaetigt) {
+    if (!(text("product_name") || text("product_name_de")) || !text("brands"))
+      return unklar("Diese Nummer vergibt der Händler selbst, und Name oder Marke fehlen in der Datenbank.");
+    return { ergebnis: "frage", gruende: ["Diese Nummer vergibt der Händler selbst. Ein anderer Laden kann sie für ein anderes Produkt nutzen."] };
+  }
+  if (sagtGlutenfrei) return {
     ergebnis: "glutenfrei",
     gruende: ["Das Produkt ist als glutenfrei eingetragen.", "In Zutaten, Allergenen und Spuren steht kein Hinweis auf Gluten."],
+  };
+  return {
+    ergebnis: "keine",
+    gruende: ["In der Zutatenliste steht kein glutenhaltiges Getreide.", "Das Produkt ist nicht als glutenfrei eingetragen.", "Hinweise auf Spuren fehlen in der Datenbank oft."],
   };
 }
 

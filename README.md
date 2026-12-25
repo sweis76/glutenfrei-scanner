@@ -6,7 +6,7 @@ Kleine Web-App: Barcode scannen, Produkt bei Open Food Facts nachschlagen, Ergeb
 |---|---|
 | `index.html` | Aufbau der Seite: Knöpfe, Felder, Texte |
 | `style.css` | Aussehen: Farben, Abstände, Schrift |
-| `regeln.js` | Entscheidet zwischen „laut Angaben glutenfrei“, „enthält Gluten“ und „unklar“ |
+| `regeln.js` | Entscheidet zwischen „laut Angaben glutenfrei“, „keine glutenhaltigen Zutaten gefunden“, „enthält Gluten“ und „unklar“ |
 | `app.js` | Ablauf: Kamera, Abfrage, Anzeige |
 | `lib/` | Fertige Barcode-Erkennung (zxing-wasm 3.1.9, MIT-Lizenz) |
 
