@@ -2,63 +2,76 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://world.openfoodfacts.org; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self'; connect-src 'self' https://world.openfoodfacts.org; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Luna’s Glutenfrei Scanner</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header><h1>Luna’s Glutenfrei Scanner</h1></header>
 <main>
-  <section id="scanner" aria-label="Barcode scannen">
+  <section id="scanner" aria-label="Produkt prüfen">
     <div id="sucher">
       <video id="video" playsinline muted hidden></video>
       <div id="rahmen" aria-hidden="true"></div>
       <button id="start" type="button">Barcode scannen</button>
     </div>
     <button id="stopp" type="button" class="leise" hidden>Kamera ausschalten</button>
+    <button id="listenfoto" type="button">Zutatenliste fotografieren</button>
     <p id="meldung" role="status"></p>
+    <details id="andere">
+      <summary>Barcode als Foto oder Nummer eingeben</summary>
+      <button id="barcodefoto" type="button" class="leise">Foto vom Barcode wählen</button>
+      <form id="formular">
+        <label for="nummer">Barcodenummer, falls aufgedruckt</label>
+        <div class="zeile">
+          <input id="nummer" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="z. B. 13 Ziffern">
+          <button type="submit">Prüfen</button>
+        </div>
+      </form>
+    </details>
   </section>
 
-  <section id="ergebnis" aria-live="polite" tabindex="-1" hidden>
-    <div id="urteil"><span id="zeichen" aria-hidden="true"></span><h2 id="titel"></h2><p id="rat"></p></div>
+  <section id="ergebnis" tabindex="-1" hidden>
+    <div id="urteil" role="status"><span id="zeichen" aria-hidden="true"></span><h2 id="titel"></h2><p id="rat"></p></div>
     <div id="details">
       <p id="produkt"></p>
       <ul id="gruende"></ul>
+      <div id="listenteil" hidden>
+        <h3>Zutatenliste</h3>
+        <p id="liste"></p>
+        <p id="legende"><span id="legendeGluten"><mark class="gluten">rot</mark> enthält Gluten</span> <span id="legendeMoeglich"><mark class="moeglich">gelb</mark> möglicherweise Gluten</span></p>
+        <p id="herkunft"></p>
+      </div>
       <p id="stand"></p>
       <a id="quelle" target="_blank" rel="noopener noreferrer">Eintrag bei Open Food Facts ansehen</a>
     </div>
     <div id="rueckfrage" class="zeile" hidden>
-      <button id="ja" type="button">Ja, genau dieses</button>
+      <button id="ja" type="button">Ja</button>
       <button id="nein" type="button">Nein</button>
     </div>
-    <button id="nochmal" type="button">Nächstes Produkt scannen</button>
+    <button id="listenfoto2" type="button" class="leise">Zutatenliste fotografieren</button>
   </section>
-
-  <form id="formular">
-    <label for="nummer">Oder Barcodenummer eintippen, falls aufgedruckt</label>
-    <div class="zeile">
-      <input id="nummer" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="z. B. 13 Ziffern">
-      <button type="submit">Prüfen</button>
-    </div>
-    <label for="foto" class="fotolink">Kamera geht nicht? Foto vom Barcode auswählen</label>
-    <input id="foto" type="file" accept="image/*">
-  </form>
+  <input id="listendatei" type="file" accept="image/*" hidden>
+  <input id="barcodedatei" type="file" accept="image/*" hidden>
 </main>
+<div id="leiste" hidden><button id="nochmal" type="button">Nächstes Produkt scannen</button></div>
 <footer>
-  <p><strong>Die Packung gilt, nicht die App.</strong> Die Daten pflegen Freiwillige. Sie können falsch oder veraltet sein. Prüfe bei Zöliakie immer die Packung.</p>
+  <p><strong>Die Packung gilt, nicht die App.</strong> Die Daten pflegen Freiwillige, und die Texterkennung macht Fehler. Beides kann falsch oder veraltet sein. Prüfe bei Zöliakie immer die Packung.</p>
   <details>
     <summary>Datenschutz und Datenquelle</summary>
-    <p>Kamerabilder und Fotos bleiben auf deinem Gerät. Die App speichert keine Scans, setzt keine Cookies und braucht kein Konto.</p>
+    <p>Kamerabilder und Fotos bleiben auf deinem Gerät, auch die Texterkennung läuft dort. Die App speichert keine Scans, setzt keine Cookies und braucht kein Konto.</p>
     <p>Für die Abfrage schickt dein Browser die Barcodenummer direkt an Open Food Facts in Frankreich. Dabei wird wie bei jeder Webseite auch deine IP-Adresse übertragen. Diese Seite liegt bei GitHub Pages. GitHub speichert die IP-Adressen der Besucher aus Sicherheitsgründen, auch in den USA. Mehr dazu in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">Datenschutzerklärung von GitHub</a>.</p>
-    <p>Produktdaten: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Barcode-Erkennung: zxing-wasm (MIT-Lizenz).</p>
+    <p>Produktdaten: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Barcode-Erkennung: zxing-wasm (MIT-Lizenz). Texterkennung: Tesseract.js (Apache-Lizenz 2.0).</p>
   </details>
 </footer>
 <script src="lib/zxing_reader.js"></script>
-<script src="regeln.js?v=4"></script>
-<script src="app.js?v=3"></script>
+<script src="regeln.js?v=5"></script>
+<script src="zutaten.js?v=5"></script>
+<script src="foto.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 // Ablauf der App: Kamera -> Barcode -> Abfrage bei Open Food Facts -> Anzeige.
-// Die Entscheidung über das Ergebnis steht in regeln.js.
+// Zweiter Weg: Foto der Zutatenliste -> Texterkennung (foto.js) -> Bewertung (zutaten.js) -> Anzeige.
+// Die Entscheidung über das Ergebnis steht in regeln.js und zutaten.js.
 const el = (id) => document.getElementById(id);
 const API = "https://world.openfoodfacts.org/api/v3.6/product/";
 const FELDER = [
@@ -29,11 +30,24 @@ function stoppeKamera() {
   el("start").hidden = false;
 }
 
+function zeigeStart(text) {
+  el("ergebnis").hidden = true;
+  el("scanner").hidden = false;
+  zeigeLeiste(false);
+  melde(text);
+}
+
+// Der Knopf "Nächstes Produkt scannen" klebt unten am Bildschirm, solange ein Ergebnis zu sehen ist.
+function zeigeLeiste(an) {
+  el("leiste").hidden = !an;
+  document.body.classList.toggle("mitLeiste", an);
+}
+
 async function starteKamera() {
   const meiner = ++durchgang;
   stoppeKamera();
-  el("ergebnis").hidden = true;
-  el("scanner").hidden = false;
+  zeigeStart("");
+  scrollTo(0, 0);
   if (!navigator.mediaDevices?.getUserMedia) return melde("Dieser Browser gibt die Kamera nicht frei. Bitte tippe die Nummer ein.");
   el("start").hidden = true;
   melde("Kamera startet …");
@@ -86,25 +100,10 @@ async function leseBarcode(bild) {
   return treffer ? pruefeBarcode(treffer.text) : null;
 }
 
-// Fotos sind groß. Der Browser öffnet sie, wir verkleinern sie und lesen dann den Barcode.
-async function fotoZuBild(datei) {
-  const bild = await createImageBitmap(datei);
-  const faktor = Math.min(1, 2000 / Math.max(bild.width, bild.height));
-  const flaeche = document.createElement("canvas");
-  flaeche.width = Math.round(bild.width * faktor);
-  flaeche.height = Math.round(bild.height * faktor);
-  const stift = flaeche.getContext("2d");
-  stift.drawImage(bild, 0, 0, flaeche.width, flaeche.height);
-  bild.close();
-  return stift.getImageData(0, 0, flaeche.width, flaeche.height);
-}
-
 async function pruefe(nummer) {
   const meiner = ++durchgang;
   stoppeKamera();
-  el("ergebnis").hidden = true;
-  el("scanner").hidden = false;
-  melde(`Suche ${nummer} …`);
+  zeigeStart(`Suche ${nummer} …`);
   const abbruch = new AbortController();
   const uhr = setTimeout(() => abbruch.abort(), 12000);
   let ausgang;
@@ -127,36 +126,39 @@ async function pruefe(nummer) {
   } finally {
     clearTimeout(uhr);
   }
-  if (meiner === durchgang) zeige(ausgang, nummer);
+  if (meiner === durchgang) zeigeProdukt(ausgang, nummer);
 }
 
 const TEXTE = {
   glutenfrei: ["✓", "Laut Angaben glutenfrei", "Vergleiche trotzdem mit der Packung."],
-  gluten: ["✕", "Enthält Gluten", "Laut den eingetragenen Angaben."],
+  gluten: ["✕", "Enthält Gluten", "Laut den gefundenen Angaben."],
   keine: ["i", "Keine glutenhaltigen Zutaten gefunden", "Nicht als glutenfrei bestätigt. Spuren sind möglich, bitte Packung prüfen."],
   frage: ["?", "Ist es dieses Produkt?", "Vergleiche Name und Marke mit der Packung."],
+  pruefen: ["?", "Stimmt die Liste?", "Vergleiche den Text unten mit der Packung. Ist er richtig und vollständig, auch beim Hinweis auf Spuren?"],
   unklar: ["?", "Unklar", "Bitte Packung prüfen."],
   fehler: ["!", "Keine Antwort", "Es gibt noch kein Ergebnis."],
 };
+let warnung = null; // Hinweis auf Gluten aus dem letzten Barcode-Scan, zählt auch nach einem Foto weiter
 
-function zeige({ ergebnis, gruende, produkt }, nummer) {
+// Zeigt ein Ergebnis an.
+//   produkt, nummer  nach einem Barcode-Scan
+//   liste            Text der Zutatenliste, wenn er von einem Foto stammt
+//   ja, nein         was die Knöpfe einer Rückfrage tun
+function zeige({ ergebnis, gruende, produkt, nummer, liste, ja, nein }) {
   const [zeichen, titel, rat] = TEXTE[ergebnis];
-  melde("");
+  zeigeStart("");
   el("scanner").hidden = true;
+  zeigeLeiste(true);
   el("ergebnis").className = ergebnis;
   el("zeichen").textContent = zeichen;
   el("titel").textContent = titel;
   // Bei "unklar" steht der wichtigste Grund gleich oben.
   el("rat").textContent = ergebnis === "unklar" ? `${gruende[0]} ${rat}` : rat;
   if (ergebnis === "unklar") gruende = gruende.slice(1);
-  el("rueckfrage").hidden = ergebnis !== "frage";
-  el("nochmal").hidden = ergebnis === "frage";
-  el("ja").onclick = () => zeige({ ...bewerte(produkt, nummer, true), produkt }, nummer);
-  el("nein").onclick = () => zeige({ ergebnis: "unklar", gruende: ["Die Datenbank kennt unter dieser Nummer nur ein anderes Produkt."] }, nummer);
   // textContent zeigt fremde Daten immer als reinen Text an, nie als Programmcode.
   const marke = Array.isArray(produkt?.brands) ? produkt.brands.join(", ") : produkt?.brands;
   const name = [produkt?.product_name_de || produkt?.product_name, marke, produkt?.quantity].filter(Boolean).join(", ");
-  el("produkt").textContent = name || `Barcode ${nummer}`;
+  el("produkt").textContent = name || (nummer ? `Barcode ${nummer}` : "Foto der Zutatenliste");
   el("gruende").replaceChildren(...gruende.map((grund) => {
     const punkt = document.createElement("li");
     punkt.textContent = grund;
@@ -164,43 +166,114 @@ function zeige({ ergebnis, gruende, produkt }, nummer) {
   }));
   const zeit = Number(produkt?.last_modified_t);
   el("stand").textContent = zeit ? `Barcode ${nummer}. Eintrag zuletzt geändert am ${new Date(zeit * 1000).toLocaleDateString("de-DE")}.` : "";
-  el("quelle").href = `https://world.openfoodfacts.org/product/${nummer}`;
+  el("quelle").href = nummer ? `https://world.openfoodfacts.org/product/${nummer}` : "";
   el("quelle").hidden = !produkt;
+  zeigeListe(ergebnis, liste, produkt);
+  el("rueckfrage").hidden = !ja;
+  el("ja").onclick = ja;
+  el("nein").onclick = nein;
+  el("listenfoto2").hidden = ergebnis === "gluten" || ergebnis === "glutenfrei" || Boolean(ja);
+  el("listenfoto2").textContent = liste ? "Zutatenliste neu fotografieren" : "Zutatenliste fotografieren";
   el("ergebnis").hidden = false;
-  el("ergebnis").focus();
+  el("ergebnis").focus({ preventScroll: true });
   scrollTo(0, 0);
 }
 
-el("start").addEventListener("click", starteKamera);
-el("nochmal").addEventListener("click", starteKamera);
+function zeigeListe(ergebnis, fotoText, produkt) {
+  const text = fotoText || ["ingredients_text_de", "ingredients_text", "ingredients_text_en", "ingredients_text_fr"]
+    .map((feld) => String(produkt?.[feld] ?? "").trim()).find(Boolean);
+  el("listenteil").hidden = !text;
+  if (!text) return;
+  let stuecke = markiere(text, { ausFoto: Boolean(fotoText) });
+  // Bei "glutenfrei" hat die Prüfung alle Zweifel ausgeräumt, zum Beispiel bei "Mehl" aus Reis.
+  if (ergebnis === "glutenfrei") stuecke = stuecke.map((s) => ({ ...s, art: "" }));
+  el("liste").replaceChildren(...stuecke.map((stueck) => {
+    if (!stueck.art) return document.createTextNode(stueck.text);
+    const farbe = document.createElement("mark");
+    farbe.className = stueck.art;
+    farbe.textContent = stueck.text;
+    return farbe;
+  }));
+  const hat = (art) => stuecke.some((s) => s.art === art);
+  el("legendeGluten").hidden = !hat("gluten");
+  el("legendeMoeglich").hidden = !hat("moeglich");
+  el("legende").hidden = !hat("gluten") && !hat("moeglich");
+  el("herkunft").textContent = fotoText ? "Automatisch vom Foto gelesen, kann Fehler enthalten." : "Aus der Datenbank Open Food Facts.";
+}
+
+function zeigeProdukt(ausgang, nummer) {
+  const { ergebnis, gruende, produkt } = ausgang;
+  // Spuren, Verdachtswörter und Widersprüche aus der Datenbank gelten auch nach einem Foto weiter.
+  warnung = ergebnis === "unklar" && ausgang.warnt ? gruende[0] : null;
+  if (ergebnis !== "frage") return zeige({ ...ausgang, nummer });
+  zeige({
+    ...ausgang, nummer,
+    ja: () => zeigeProdukt({ ...bewerte(produkt, nummer, true), produkt }, nummer),
+    nein: () => zeigeProdukt({ ergebnis: "unklar", gruende: ["Die Datenbank kennt unter dieser Nummer nur ein anderes Produkt."] }, nummer),
+  });
+}
+
+async function pruefeListenfoto(datei) {
+  const meiner = ++durchgang;
+  stoppeKamera();
+  zeigeStart("Zutatenliste wird gelesen. Beim ersten Mal dauert das etwas länger …");
+  scrollTo(0, 0);
+  let gelesen;
+  try {
+    gelesen = await leseText(datei);
+  } catch {
+    if (meiner === durchgang) melde("Das Foto ließ sich nicht lesen. Prüfe die Internetverbindung und versuche es noch einmal.");
+    return;
+  }
+  if (meiner !== durchgang) return;
+  const zeigeFoto = (bestaetigt) => {
+    const ausgang = bewerteFotos(gelesen, warnung, bestaetigt);
+    zeige({
+      ...ausgang,
+      ja: ausgang.ergebnis === "pruefen" ? () => zeigeFoto(true) : null,
+      nein: () => zeige({ ...ausgang, ergebnis: "unklar", gruende: ["Der gelesene Text stimmt nicht mit der Packung überein.", "Fotografiere die Liste noch einmal, mit mehr Licht und geradem Blick."] }),
+    });
+  };
+  zeigeFoto(false);
+}
+
+async function pruefeBarcodefoto(datei) {
+  const meiner = ++durchgang;
+  stoppeKamera();
+  zeigeStart("Foto wird gelesen …");
+  const nummer = await fotoZuFlaeche(datei, 2000)
+    .then((f) => leseBarcode(f.getContext("2d").getImageData(0, 0, f.width, f.height))).catch(() => null);
+  if (meiner !== durchgang) return;
+  if (nummer) pruefe(nummer);
+  else melde("Auf dem Foto war kein Barcode zu erkennen. Versuche es schärfer und mit etwas mehr Abstand.");
+}
+
+function neuesProdukt() { warnung = null; starteKamera(); }
+el("start").addEventListener("click", neuesProdukt);
+el("nochmal").addEventListener("click", neuesProdukt);
 el("stopp").addEventListener("click", () => { durchgang++; stoppeKamera(); melde(""); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && kamera) { durchgang++; stoppeKamera(); melde("Kamera wurde ausgeschaltet."); }
 });
-function eingabeFehler(text) {
-  durchgang++;
-  stoppeKamera();
-  el("ergebnis").hidden = true;
-  el("scanner").hidden = false;
-  melde(text);
-  scrollTo(0, 0);
+el("listenfoto").addEventListener("click", () => { warnung = null; el("listendatei").click(); });
+el("listenfoto2").addEventListener("click", () => el("listendatei").click());
+el("barcodefoto").addEventListener("click", () => el("barcodedatei").click());
+for (const [id, pruefung] of [["listendatei", pruefeListenfoto], ["barcodedatei", pruefeBarcodefoto]]) {
+  el(id).addEventListener("change", () => {
+    const datei = el(id).files[0];
+    el(id).value = "";
+    if (datei) pruefung(datei);
+  });
 }
 el("formular").addEventListener("submit", (ereignis) => {
   ereignis.preventDefault();
   const nummer = pruefeBarcode(el("nummer").value);
-  if (!nummer) return eingabeFehler("Diese Nummer stimmt nicht. Bitte prüfe die Ziffern. Es müssen 8, 12 oder 13 sein.");
+  if (!nummer) {
+    durchgang++;
+    stoppeKamera();
+    return zeigeStart("Diese Nummer stimmt nicht. Bitte prüfe die Ziffern. Es müssen 8, 12 oder 13 sein.");
+  }
   el("nummer").blur();
   el("nummer").value = "";
   pruefe(nummer);
-});
-el("foto").addEventListener("change", async () => {
-  const datei = el("foto").files[0];
-  el("foto").value = "";
-  if (!datei) return;
-  eingabeFehler("Foto wird gelesen …");
-  const meiner = durchgang;
-  const nummer = await fotoZuBild(datei).then(leseBarcode).catch(() => null);
-  if (meiner !== durchgang) return;
-  if (nummer) pruefe(nummer);
-  else melde("Auf dem Foto war kein Barcode zu erkennen. Versuche es näher und schärfer oder tippe die Nummer ein.");
 });

@@ -30,7 +30,7 @@ const HARMLOS = [
   /gluten[\s-]?free[\s-]+oats?\b/gi,
   /gluten[\s-]?frei\w*/gi, /gluten[\s-]?free/gi, /sans[\s-]gluten/gi, /senza[\s-]glutine/gi,
   /sin[\s-]gluten/gi, /no-gluten/gi,
-  /buchweizen/gi, /buckwheat/gi, /bl[eé][\s-]noir/gi,
+  /buchweizen[a-zäöüß]*/gi, /buckwheat/gi, /bl[eé][\s-]noir/gi,
   /malto[\s-]?dextrin\w*/gi, /maltit\w*/gi, /maltose/gi,
 ];
 
@@ -122,7 +122,7 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   if (zutaten.some((z) => GLUTEN_ZUTATEN.has(z))) belege.push("In der Zutatenliste steht glutenhaltiges Getreide.");
 
   if (belege.length && sagtGlutenfrei)
-    return unklar("Die Angaben widersprechen sich.", "Das Produkt ist als glutenfrei eingetragen.", ...belege);
+    return { ...unklar("Die Angaben widersprechen sich.", "Das Produkt ist als glutenfrei eingetragen.", ...belege), warnt: true };
   if (belege.length) return { ergebnis: "gluten", gruende: belege };
 
   // Ab hier gibt es keinen sicheren Beleg für Gluten. Jeder Zweifel führt zu "unklar".
@@ -130,6 +130,7 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   if (spuren.includes("en:gluten")) zweifel.push("Das Produkt kann Spuren von Gluten enthalten.");
   const wort = [...texte, ...allergene, ...spuren, ...zutaten, ...labels].map(verdachtsWort).find(Boolean);
   if (wort && !zweifel.length) zweifel.push(`In den Angaben steht „${wort}“. Das kann auf Gluten hinweisen.`);
+  const warnt = zweifel.length > 0; // echter Hinweis auf Gluten, nicht nur fehlende Daten
   if (!texte.length) zweifel.push("Die Zutatenliste fehlt in der Datenbank.");
   if (istThekennummer(nummer)) zweifel.push("Das ist eine Nummer der Frischetheke. Sie steht nicht für ein bestimmtes Produkt.");
 
@@ -149,7 +150,7 @@ function bewerte(produkt, nummer, bestaetigt = false) {
     else if (liste("categories_tags").some((k) => GLUTEN_GRUPPEN.has(k)))
       zweifel.push("Solche Produkte enthalten meist Gluten, in der Zutatenliste steht aber nichts dazu.");
   }
-  if (zweifel.length) return unklar(...zweifel);
+  if (zweifel.length) return { ...unklar(...zweifel), warnt };
 
   if (istHaendlernummer(nummer) && !bestaetigt) {
     if (!(text("product_name") || text("product_name_de")) || !text("brands"))
@@ -166,4 +167,4 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   };
 }
 
-if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort, listeSelbstPruefen };
+if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort, listeSelbstPruefen, HARMLOS, VERDACHT, UNGENAU, BEKANNT, FUELLWORT };

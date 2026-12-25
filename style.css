@@ -1,7 +1,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#14171c);--ink:light-dark(#15202b,#eef1f4);--leise:light-dark(#51606e,#a9b4bf);--linie:light-dark(#8493a1,#5d6a77);--knopf:light-dark(#15202b,#eef1f4);--knopftext:light-dark(#fff,#14171c)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0 auto;max-width:520px;padding:16px;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{margin:0 auto;max-width:520px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 h1{font-size:24px;line-height:1.1;margin:4px 0 14px}
 button{min-height:52px;padding:0 22px;border:0;border-radius:12px;background:var(--knopf);color:var(--knopftext);font-family:inherit;font-size:17px;font-weight:600;line-height:1.2;cursor:pointer}
 button.leise{width:100%;margin-top:10px;background:none;color:var(--ink);border:1px solid var(--linie)}
@@ -16,21 +16,31 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #urteil h2{font-size:34px;line-height:1.08;margin:8px 0;hyphens:manual}
 #urteil p{margin:0}
 #zeichen{display:grid;place-items:center;width:52px;height:52px;border:3px solid;border-radius:50%;font-size:30px;font-weight:700;line-height:1}
-.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil{background:#ffd043;color:#241c00}.keine #urteil{background:#1d4f91}.frage #urteil{background:#46525e}.fehler #urteil{background:#46525e}
+.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil{background:#ffd043;color:#241c00}.pruefen #urteil{background:#46525e}.keine #urteil{background:#1d4f91}.frage #urteil{background:#46525e}.fehler #urteil{background:#46525e}
 #details{padding:16px 20px;border:1px solid var(--linie);border-top:0;border-radius:0 0 18px 18px;overflow-wrap:anywhere}
 #produkt{margin:0;font-weight:650;font-size:19px}
 #gruende{padding-left:1.2em;margin:10px 0}
 #stand{margin:0 0 8px;color:var(--leise);font-size:15px}
-#nochmal{width:100%;margin:14px 0 0}
-form{margin-top:26px}
 label{display:block;font-weight:600;margin-bottom:8px}
 .zeile{display:flex;gap:10px}
 input#nummer{flex:1;min-height:52px;padding:0 14px;border:1px solid var(--linie);border-radius:12px;background:transparent;color:inherit;font-family:inherit;font-size:18px}
-.fotolink{margin-top:20px}
-input[type=file]{width:100%;font-family:inherit;font-size:16px;min-height:44px}
 footer{margin-top:30px;padding-top:16px;border-top:1px solid var(--linie);font-size:15px}
 summary{min-height:44px;padding:10px 0;cursor:pointer}
 a{color:inherit;display:inline-block;padding:4px 0}
 #rueckfrage{margin-top:14px}#rueckfrage button{flex:1}
 #gruende:empty{display:none}
 .keine #urteil h2{font-size:28px}
+#listenfoto{width:100%;margin-top:12px}
+#listenfoto2{margin-top:14px}
+form{margin-top:18px}
+#listenteil{border-top:1px solid var(--linie);margin:14px 0;padding-top:12px}
+h3{font-size:17px;margin:0 0 6px}
+#liste{margin:0 0 10px}
+#legende,#herkunft{margin:0 0 6px;font-size:15px;color:var(--leise)}
+#legende span{margin-right:14px}
+mark{border-radius:4px;padding:1px 4px;font-weight:700}
+mark.gluten{background:#c4262b;color:#fff}
+mark.moeglich{background:#ffd043;color:#241c00;text-decoration:underline}
+body.mitLeiste{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+#leiste{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--linie)}
+#leiste button{display:block;width:100%;max-width:488px;margin:0 auto}

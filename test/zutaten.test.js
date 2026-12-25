@@ -1,0 +1,16 @@
+const t=require('node:test'),a=require('node:assert');const {markiere,bewerteFoto,bewerteFotos}=require('../zutaten.js');
+const g=(text,sicher=90)=>({text,woerter:text.split(/\s+/).map(w=>({text:w,sicher}))});
+const f=(name,text,soll,...x)=>t(name,()=>a.equal(bewerteFoto(g(text),...x).ergebnis,soll));
+const m=(name,text,soll,o)=>t(name,()=>a.equal(markiere(text,o).filter(s=>s.art).map(s=>s.art[0]+':'+s.text).join('|'),soll));
+f('weizen','Zutaten: Zucker, Weizenmehl, Salz','gluten');f('getrennt','Zutaten: Wei-\nzenmehl, Salz','gluten');
+f('spuren','Zutaten: Tomaten, Salz. Kann Spuren von Gluten enthalten.','unklar');f('hafer','Zutaten: Hafer, Salz','unklar');
+f('lesefehler','Zutaten: Zucker, Weizcnmehl, Salz','unklar');f('staerke','Zutaten: Weizenstärke, Salz','unklar');
+f('widerspruch','Glutenfrei. Zutaten: Weizenmehl','unklar');f('sauber','Zutaten: Tomaten, Salz, Zucker','pruefen');
+f('bestaetigt','Zutaten: Tomaten, Salz, Zucker','keine',null,true);f('nie gruen','Glutenfrei! Zutaten: Tomaten, Salz','keine',null,true);
+f('ohne anfang','Tomaten, Salz, Zucker','unklar');f('warnung bleibt','Zutaten: Tomaten, Salz','unklar','Spuren',true);f('leer','','unklar');
+f('buchweizen','Zutaten: Buchweizenmehl, Wasser, Salz','pruefen');f('hergestellt','Zutaten: Milch, Salz. Hergestellt in Bayern','pruefen');
+t('unsicher gelesen',()=>a.equal(bewerteFoto(g('Zutaten: Tomaten, Salz',30)).ergebnis,'unklar'));
+t('ein durchgang findet gluten',()=>a.equal(bewerteFotos([g('Zutaten: Tomaten, Salz'),g('x Gerstenmalz')],null,true).ergebnis,'gluten'));
+t('ein durchgang findet verdacht',()=>a.equal(bewerteFotos([g('Zutaten: Tomaten, Salz'),g('Hafer',10)],null,true).ergebnis,'unklar'));
+m('markierung','Wei- zenmehl, Buchweizen, Hafer. Kann Spuren von Weizen enthalten. Roggen','g:Weizenmehl|m:Hafer|m:Weizen|g:Roggen');
+m('dunkel','dunkle Schokolade, geröstet','',{ausFoto:true});
