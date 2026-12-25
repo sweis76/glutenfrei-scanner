@@ -66,3 +66,9 @@ p('nachfrage: zeile fehlt','Zutaten: Maismehl, Zucker, […] Salz','pruefen',{})
 p('nachfrage: sehr kurz','Zutaten: Zucker, Aroma','pruefen',{});
 m('hafer mit glutenfrei','Hafermehl\' glutenfrei 4 %, Zucker, glutenfreie Haferflocken, Haferkleie',"f:Hafermehl' glutenfrei|f:glutenfreie Haferflocken|m:Haferkleie",{ausFoto:true});
 for(const s of ['Weizen-Hafermehl glutenfrei','glutenfreie Weizen-Haferflocken','Hafer-Weizenmehl glutenfrei'])t('weizen neben hafer: '+s,()=>a.ok(markiere(s,{ausFoto:true}).some(x=>x.art==='gluten')));
+// Spargelglas: Tabelle neben der Liste
+p('spargel','ZUTATEN:\nSpargel, Wasser,\nSpeisesalz,\nSäureregulator:\nCitronensäure.\n\n[…]\nKohlenhydrate\n\n*Referenzmenge für\neinen durchschnitt-\nlichen Erwachsenen (8400kJ/2000kcal)','keine',{});
+p('spargel: tabelle mittendrin','ZUTATEN: Spargel, Wasser, NÄHRWERTE** Speisesalz, Säureregulator: Citronensure. *Referenzmenge für Kohlenhydrate einen durchschnittdavon: lichen Erwachsenen - Zucker (8400kJ/2000kcal) **bezogen auf das Salz abgetropfte Produkt […] Eiweiß','pruefen',{});
+p('spuren hinter der tabelle','ZUTATEN: Spargel, Wasser, Speisesalz, Zucker.\n\nNährwerte Salz\n\nKann Spuren von Weizen enthalten','unklar',{});
+p('gluten hinter der tabelle','ZUTATEN: Spargel, Wasser, Speisesalz, Zucker.\n\nNährwerte Salz\n\nWeizenmehl','gluten',{});
+p('unlesbare zeile in der liste','ZUTATEN: Spargel, Wasser, Zucker,\n[…]\nSpeisesalz.\n\nNährwerte','pruefen',{});

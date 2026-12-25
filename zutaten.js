@@ -186,8 +186,11 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   if (moeglich.length) return fund(`Das kann auf Gluten hinweisen: ${kommaListe(moeglich)}.`);
 
   if (anfang < 0) return antwort("unklar", "Auf dem Foto ist keine Zutatenliste zu erkennen.", "Sie steht meist auf der Rückseite. Fotografiere sie ganz, ab dem Wort „Zutaten“.");
-  // Nur die deutsche Liste zählt für die Lesbarkeit, nicht Hinweise oder andere Sprachen dahinter
-  const liste = text.split(/ingr[eé]dients|kann spuren|hinweis|nach dem öffnen|mindestens haltbar/i)[0];
+  // Nur die deutsche Liste zählt für die Lesbarkeit, nicht Hinweise, Tabellen oder andere Sprachen dahinter
+  let liste = text.split(/ingr[eé]dients|kann spuren|hinweis|nach dem öffnen|mindestens haltbar|(?:durchschnittliche )?nährwert|brennwert|referenzmenge|bezogen auf/i)[0];
+  // Endet der Textblock der Liste mit einem Punkt, ist sie vollständig. Unlesbares daneben spielt dann keine Rolle.
+  const roh = String(gelesen.text), block = glaette(roh.slice(Math.max(0, findeListe(roh))).split(/\n\s*\n/)[0]);
+  if (block.endsWith(".") && liste.startsWith(block)) liste = block;
   const woerter = (liste.match(/[a-zäöüß]{4,}/gi) || []);
   const bekannt = woerter.filter((w) => BEKANNT.test(w) || FUELLWORT.test(w)).length;
   if (bekannt < 1 || bekannt / woerter.length < 0.3 || leseSicherheit(gelesen.woerter) < 60)

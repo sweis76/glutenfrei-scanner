@@ -175,6 +175,14 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, j
   el("ja").onclick = ja;
   el("nein").onclick = nein;
   el("listenfoto2").hidden = ["gluten", "glutenfrei"].includes(ergebnis) || Boolean(ja);
+  // Fehlt nur die Zutatenliste, ist das Foto der nächste Schritt: Knopf hervorheben
+  const listeFehlt = ergebnis === "unklar" && produkt && el("listenteil").hidden;
+  el("listenfoto2").classList.toggle("leise", !listeFehlt);
+  if (listeFehlt) {
+    const tipp = document.createElement("li");
+    tipp.textContent = "Fotografiere die Zutatenliste auf der Packung, dann prüft die App sie.";
+    el("gruende").append(tipp);
+  }
   el("listenfoto2").textContent = liste ? "Zutatenliste neu fotografieren" : "Zutatenliste fotografieren";
   el("ergebnis").hidden = false;
   el("ergebnis").focus({ preventScroll: true });

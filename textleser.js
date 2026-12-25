@@ -158,12 +158,17 @@ function ordne(stuecke, richtung) {
     const u = t.x * c + t.y * s, v = t.y * c - t.x * s;
     return { ...t, links: u - t.b / 2, rechts: u + t.b / 2, v, neigung: Math.tan(t.winkel - richtung) };
   }).sort((a, b) => a.links - b.links);
+  // Beginnen mehrere Stücke untereinander an derselben Stelle, fängt dort eine neue Spalte an, etwa die Nährwerttabelle.
+  // Bei Text, der nur in der Zeile getrennt wurde, liegen die Anfänge verstreut.
+  const beginntSpalte = (t) => teile.filter((a) => a !== t && Math.abs(a.links - t.links) < 0.7 * t.h
+    && Math.abs(a.v - t.v) > 0.7 * t.h && Math.abs(a.v - t.v) < 7 * t.h && Math.max(a.h, t.h) < 1.7 * Math.min(a.h, t.h)).length >= 2;
   for (const t of teile) {
+    const spalte = beginntSpalte(t);
     const nachbar = zeilen.filter((z) => {
       const letztes = z.teile[z.teile.length - 1], h = Math.min(t.h, letztes.h);
       const luecke = t.links - letztes.rechts;
       const vHier = letztes.v + letztes.neigung * (t.links - (letztes.links + letztes.rechts) / 2), vDort = t.v - t.neigung * (t.b / 2);
-      return luecke > -h && luecke < 1.2 * h && Math.abs(vHier - vDort) < 0.45 * h && Math.max(t.h, letztes.h) < 1.7 * h;
+      return luecke > -h && luecke < (spalte ? 0.15 : 1.2) * h && Math.abs(vHier - vDort) < 0.45 * h && Math.max(t.h, letztes.h) < 1.7 * h;
     })[0];
     if (nachbar) nachbar.teile.push(t); else zeilen.push({ teile: [t] });
   }
