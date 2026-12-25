@@ -63,6 +63,7 @@ async function leseSchleife(meiner) {
   const flaeche = document.createElement("canvas");
   const stift = flaeche.getContext("2d", { willReadFrequently: true });
   let letzte = null;
+  const beginn = Date.now();
   while (meiner === durchgang && kamera) {
     if (video.videoWidth) {
       flaeche.width = video.videoWidth;
@@ -73,6 +74,8 @@ async function leseSchleife(meiner) {
       // Erst wenn zweimal dieselbe Nummer erkannt wurde, gilt sie. Das verhindert Lesefehler.
       if (nummer && nummer === letzte) return pruefe(nummer);
       if (nummer) letzte = nummer;
+      // Aus der Nähe wird das Kamerabild oft unscharf. Nach 6 Sekunden kommt deshalb ein Tipp.
+      if (Date.now() - beginn > 6000) melde("Noch nichts erkannt. Halte etwas mehr Abstand und sorge für Licht.");
     }
     await new Promise((weiter) => setTimeout(weiter, 120));
   }
