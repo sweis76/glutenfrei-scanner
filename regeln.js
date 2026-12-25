@@ -42,7 +42,7 @@ const HARMLOS = [
 
 // Hafer, der ausdrücklich als glutenfrei bezeichnet ist: "Haferflocken glutenfrei", "glutenfreier Hafer",
 // "oat flour¹ gluten free", "copos de avena sin gluten". Dazwischen darf kein Komma stehen.
-const HAFERWORT = "(?:[a-zäöüß]*-)?(?:[a-zäöüß]*ha[fv]er[a-zäöüß]*|oats?|avoine|avena)";
+const HAFERWORT = "(?![a-zäöüß-]*(?:weizen|gerste|roggen|dinkel|malz))(?:[a-zäöüß]*-)?(?:[a-zäöüß]*ha[fv]er[a-zäöüß]*|oats?|avoine|avena)";
 const FREI = "(?:gluten[\\s-]?frei[a-z]*|gluten[\\s-]?free|sans[\\s-]gluten|sin[\\s-]gluten|senza[\\s-]glutine)";
 const HAFER_GLUTENFREI = new RegExp(
   `(?<![a-zäöüß-])${HAFERWORT}(?:\\s+(?:flour|flakes|bran|integrales?|suaves?|complets?|integrali|delicati))*[\\s¹²³*'’"()\\d-]{0,8}${FREI}` +

@@ -1,11 +1,11 @@
 const t=require('node:test'),a=require('node:assert');const {markiere,bewerteFoto,bewerteFotos,findeAngabeGlutenfrei}=require('../zutaten.js');
-const g=(text,sicher=90)=>({text,woerter:text.split(/\s+/).map(w=>({text:w,sicher}))});
+const g=(text,sicher=95)=>({text,woerter:text.split(/\s+/).map(w=>({text:w,sicher}))});
 const f=(name,text,soll,...x)=>t(name,()=>a.equal(bewerteFoto(g(text),...x).ergebnis,soll));
 const m=(name,text,soll,o)=>t(name,()=>a.equal(markiere(text,o).filter(s=>s.art).map(s=>s.art[0]+':'+s.text).join('|'),soll));
 f('weizen','Zutaten: Zucker, Weizenmehl, Salz','gluten');f('getrennt','Zutaten: Wei-\nzenmehl, Salz','gluten');
 f('spuren','Zutaten: Tomaten, Salz. Kann Spuren von Gluten enthalten.','unklar');f('hafer','Zutaten: Hafer, Salz','unklar');
 f('lesefehler','Zutaten: Zucker, Weizcnmehl, Salz','unklar');f('staerke','Zutaten: Weizenstärke, Salz','unklar');
-f('widerspruch','Glutenfrei. Zutaten: Weizenmehl','unklar');f('sauber','Zutaten: Tomaten, Salz, Zucker','pruefen');
+f('widerspruch','Glutenfrei. Zutaten: Weizenmehl','unklar');f('sauber','Zutaten: Tomaten, Salz, Zucker','keine');
 f('bestaetigt','Zutaten: Tomaten, Salz, Zucker','keine',{bestaetigt:true});
 f('ohne anfang','Tomaten, Salz, Zucker','unklar');f('warnung bleibt','Zutaten: Tomaten, Salz','unklar',{warnung:'Spuren',bestaetigt:true});f('leer','','unklar');
 f('buchweizen','Zutaten: Buchweizenmehl, Wasser, Salz','pruefen');f('hergestellt','Zutaten: Milch, Salz. Hergestellt in Bayern','pruefen');
@@ -18,8 +18,7 @@ m('dunkel','dunkle Schokolade, geröstet','',{ausFoto:true});
 // Angabe "glutenfrei" auf der Packung
 const p=(name,text,soll,o={bestaetigt:true})=>t('packung: '+name,()=>a.equal(bewerteFotos([g(text)],o).ergebnis,soll));
 const L='Zutaten: Maismehl, Zucker, Salz.';
-p('angabe','Cerealien mit Füllung — glutenfrei — '+L,'packung');p('erst fragen','Riegel glutenfrei '+L,'angabe',{});
-p('verneint vom nutzer','Riegel glutenfrei Zutaten: Mais, Zucker, Salz.','pruefen',{angabeGilt:false});
+p('angabe','Cerealien mit Füllung — glutenfrei — '+L,'packung');p('ohne rueckfrage','Riegel glutenfrei '+L,'packung',{});
 p('hafer','Müsli — glutenfrei — Zutaten: Hafermehl glutenfrei, Zucker, Salz.','packung');
 t('packung: haferhinweis',()=>a.match(bewerteFotos([g('Müsli — glutenfrei — Zutaten: Hafermehl, Zucker, Salz.')],{bestaetigt:true}).gruende.join(),/Hafer/));
 p('nur hafer glutenfrei','Müsli Zutaten: Hafermehl glutenfrei, Zucker, Salz.','hafer');
@@ -57,3 +56,13 @@ p('ohne weizen im namen','Brot ohne Weizen Zutaten: Mais, Zucker, Salz','keine')
 p('glutenhaltig davor','glutenhaltig/contient du gluten Zutaten: Wasser, Zucker, Salz','unklar');
 for(const s of ['Entdecke unsere glutenfreien Müslis','Auch als glutenfreies Müsli','Rezept für glutenfreies Brot','Mit glutenfreien Haferflocken'])
   t('keine angabe: '+s,()=>a.equal(findeAngabeGlutenfrei(s+' Zutaten: Mais, Salz'),false));
+// Ohne Rückfrage zählt jede Verneinung
+for(const s of ['Leider nicht glutenfrei','NICHT GLUTENFREI','Nlcht glutenfrei','Glutenfrei: nein','Dieses Produkt ist nicht laktosefrei und auch nicht glutenfrei','Nicht für eine Ernährung ohne Gluten geeignet, nicht glutenfrei','Glutenfrei ist dieses Produkt nicht','Not gluten free','Gluten free: no','Dieses Produkt gilt nicht als ein im Sinne der Verordnung glutenfreies Brot','Kein glutenfreies Produkt','not a gluten-free food'])
+  t('verneint: '+s,()=>a.notEqual(bewerteFotos([g(s+'. Zutaten: Maismehl, Zucker, Salz.')]).ergebnis,'packung'));
+p('spuren vor der liste','Riegel glutenfrei. Kann Spuren von Weizen enthalten. '+L,'unklar',{});
+p('spuren von gluten vor der liste','Riegel. Kann Spuren von Gluten enthalten. '+L,'unklar',{});
+t('nachfrage: unsicheres wort',()=>{const x=g(L);x.woerter[1].sicher=60;a.equal(bewerteFotos([x]).ergebnis,'pruefen');a.equal(bewerteFotos([x],{bestaetigt:true}).ergebnis,'keine')});
+p('nachfrage: zeile fehlt','Zutaten: Maismehl, Zucker, […] Salz','pruefen',{});
+p('nachfrage: sehr kurz','Zutaten: Zucker, Aroma','pruefen',{});
+m('hafer mit glutenfrei','Hafermehl\' glutenfrei 4 %, Zucker, glutenfreie Haferflocken, Haferkleie',"f:Hafermehl' glutenfrei|f:glutenfreie Haferflocken|m:Haferkleie",{ausFoto:true});
+for(const s of ['Weizen-Hafermehl glutenfrei','glutenfreie Weizen-Haferflocken','Hafer-Weizenmehl glutenfrei'])t('weizen neben hafer: '+s,()=>a.ok(markiere(s,{ausFoto:true}).some(x=>x.art==='gluten')));

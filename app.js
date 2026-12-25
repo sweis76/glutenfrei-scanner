@@ -135,9 +135,8 @@ const TEXTE = {
   keine: ["i", "Keine glutenhaltigen Zutaten gefunden", "Nicht als glutenfrei bestätigt. Spuren sind möglich, bitte Packung prüfen."],
   frage: ["?", "Ist es dieses Produkt?", "Vergleiche Name und Marke mit der Packung."],
   pruefen: ["?", "Stimmt die Liste?", "Vergleiche den Text unten mit der Packung. Ist er richtig und vollständig, auch beim Hinweis auf Spuren?"],
-  angabe: ["?", "Steht „glutenfrei“ auf der Packung?", "Schau nach. Gilt die Angabe für dieses Produkt, und passt der Text unten zur Packung?"],
   hafer: ["i", "Enthält glutenfreien Hafer", "Sonst wurde kein Gluten gefunden. Spuren sind möglich, bitte Packung prüfen."],
-  packung: ["i", "Auf der Packung steht „glutenfrei“", "Die App hat nur den Text gelesen. Es gilt, was auf der Packung steht."],
+  packung: ["i", "Auf der Packung steht „glutenfrei“", "Automatisch gelesen. Es gilt, was auf der Packung steht."],
   unklar: ["?", "Unklar", "Bitte Packung prüfen."],
   fehler: ["!", "Keine Antwort", "Es gibt noch kein Ergebnis."],
 };
@@ -175,7 +174,7 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, j
   el("rueckfrage").hidden = !ja;
   el("ja").onclick = ja;
   el("nein").onclick = nein;
-  el("listenfoto2").hidden = ["gluten", "glutenfrei", "packung"].includes(ergebnis) || Boolean(ja);
+  el("listenfoto2").hidden = ["gluten", "glutenfrei"].includes(ergebnis) || Boolean(ja);
   el("listenfoto2").textContent = liste ? "Zutatenliste neu fotografieren" : "Zutatenliste fotografieren";
   el("ergebnis").hidden = false;
   el("ergebnis").focus({ preventScroll: true });
@@ -189,7 +188,9 @@ function zeigeListe(ergebnis, fotoText, produkt, stuecke, herkunft) {
   if (!text) return;
   stuecke ??= markiere(text);
   // Bei "glutenfrei" hat die Prüfung alle Zweifel ausgeräumt, zum Beispiel bei "Mehl" aus Reis.
-  if (ergebnis === "glutenfrei") stuecke = stuecke.map((s) => ({ ...s, art: "" }));
+  // Ist das ganze Produkt glutenfrei eingetragen und Hafer das einzig Auffällige, gehört die Markierung zu "als glutenfrei bezeichnet"
+  if (ergebnis === "hafer") stuecke = stuecke.map((s) => ({ ...s, art: s.art && HAFER.test(s.text) ? "frei" : "" }));
+  if (ergebnis === "glutenfrei") stuecke = stuecke.map((s) => ({ ...s, art: s.art === "frei" ? "frei" : "" }));
   el("liste").replaceChildren(...stuecke.map((stueck) => {
     if (!stueck.art) return document.createTextNode(stueck.text);
     const farbe = document.createElement("mark");
@@ -200,7 +201,8 @@ function zeigeListe(ergebnis, fotoText, produkt, stuecke, herkunft) {
   const hat = (art) => stuecke.some((s) => s.art === art);
   el("legendeGluten").hidden = !hat("gluten");
   el("legendeMoeglich").hidden = !hat("moeglich");
-  el("legende").hidden = !hat("gluten") && !hat("moeglich");
+  el("legendeFrei").hidden = !hat("frei");
+  el("legende").hidden = !stuecke.some((s) => s.art);
   el("herkunft").textContent = fotoText ? herkunft : "Aus der Datenbank Open Food Facts.";
 }
 
@@ -236,21 +238,21 @@ async function pruefeListenfoto(datei) {
 function pruefeText(eingabe) {
   durchgang++;
   stoppeKamera();
-  const text = /zutat(en)?\b|ingredients/i.test(eingabe) ? eingabe : "Zutaten: " + eingabe;
-  bewerteGelesenes([{ text, woerter: text.split(/\s+/).map((wort) => ({ text: wort, sicher: 100 })) }], "Aus deinem eingefügten Text.");
+  const mitAnfang = /zutat(en)?\b|ingredients/i.test(eingabe); // ohne "Zutaten" fehlt vielleicht der Anfang, dann nachfragen
+  const text = mitAnfang ? eingabe : "Zutaten: " + eingabe;
+  bewerteGelesenes([{ text, woerter: text.split(/\s+/).map((wort) => ({ text: wort, sicher: 100 })), unvollstaendig: !mitAnfang }], "Aus deinem eingefügten Text.");
 }
 
 function bewerteGelesenes(gelesen, herkunft) {
   const vomFoto = herkunft.includes("Foto");
   const zeigeGelesenes = (optionen) => {
     const ausgang = bewerteFotos(gelesen, { warnung, ...optionen });
-    if (!vomFoto) ausgang.gruende = ausgang.gruende.map((g) => g.replace("Auf dem Foto", "Im Text").replace("fotografierten ", "").replace("Fotografiere sie ganz", "Kopiere sie ganz"));
+    if (!vomFoto) ausgang.gruende = ausgang.gruende.map((g) => g.replace("Auf dem Foto", "Im Text").replace("fotografierten ", "").replace("Ein Teil der Liste war aber schwer zu lesen.", "Der Text ist aber vielleicht unvollständig.").replace("Fotografiere sie ganz", "Kopiere sie ganz"));
     const falschGelesen = () => zeige({ ...ausgang, herkunft, ergebnis: "unklar", gruende: ["Der gelesene Text stimmt nicht mit der Packung überein.", vomFoto ? "Fotografiere die Liste noch einmal, mit mehr Licht und geradem Blick." : "Kopiere die Liste noch einmal vollständig."] });
     zeige({
       ...ausgang, herkunft,
-      ja: ["pruefen", "angabe"].includes(ausgang.ergebnis) ? () => zeigeGelesenes({ ...optionen, bestaetigt: true }) : null,
-      // Bei "Nein" zur Angabe "glutenfrei" zählt nur noch die Zutatenliste
-      nein: ausgang.ergebnis === "angabe" ? () => zeigeGelesenes({ angabeGilt: false }) : falschGelesen,
+      ja: ausgang.ergebnis === "pruefen" ? () => zeigeGelesenes({ bestaetigt: true }) : null,
+      nein: falschGelesen,
     });
   };
   zeigeGelesenes({});

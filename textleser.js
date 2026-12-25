@@ -224,6 +224,7 @@ async function lies({ gross, klein }) {
       }
       const { text, sicher } = await leseZeile(modelle, gross, k, winkel);
       if (text && sicher >= 0.5) stuecke.push({ ...k, winkel, text, sicher });
+      else if (text.length > 4 && k.b > 4 * k.h) stuecke.push({ ...k, winkel, text: "[…]", sicher }); // unlesbare Zeile sichtbar machen
     }
     texte.push(ordne(stuecke, richtung));
     gelesen.push(...stuecke);
