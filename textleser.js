@@ -38,13 +38,14 @@ async function findeZeilen(modell, { daten, breite, hoehe }) {
     if (gesehen[start] || karte[start] <= 0.3) continue;
     // Zusammenhängenden Fleck einsammeln und den Rand merken
     let hoch = 0, summe = 0, anzahl = 0;
-    const rand = [];
+    const rand = [], punkte = [];
     stapel[hoch++] = start;
     gesehen[start] = 1;
     while (hoch) {
       const i = stapel[--hoch], x = i % breite, y = (i / breite) | 0;
       summe += karte[i];
       anzahl++;
+      punkte.push(i);
       let innen = 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy;
@@ -59,11 +60,43 @@ async function findeZeilen(modell, { daten, breite, hoehe }) {
     if (anzahl < 12 || summe / anzahl < 0.5) continue;
     const kasten = kleinstesRechteck(rand);
     if (Math.min(kasten.b, kasten.h) < 3) continue;
+    if (kasten.b > 4 * kasten.h || kasten.b > 60) biege(kasten, punkte, breite);
     const plus = (kasten.b * kasten.h * 1.6) / (kasten.b + kasten.h); // das Modell markiert nur den Kern der Zeile
     zeilen.push({ ...kasten, b: kasten.b + plus, h: kasten.h + plus });
   }
   ausgabe.dispose?.();
   return zeilen;
+}
+
+// Auf Dosen, Gläsern und Bechern sind Zeilen gebogen. Statt eines geraden Rechtecks folgt der Ausschnitt dann der Mittellinie:
+// v(u) = bogen[0] + bogen[1] * u + bogen[2] * u², u läuft entlang der Zeile ab ihrer Mitte.
+function biege(kasten, punkte, breite) {
+  const c = Math.cos(kasten.w), s = Math.sin(kasten.w), breiteSpalte = Math.max(2, kasten.b / 60), spalten = new Map();
+  for (const i of punkte) {
+    const x = i % breite - kasten.x, y = ((i / breite) | 0) - kasten.y, u = x * c + y * s, v = y * c - x * s, nr = Math.round(u / breiteSpalte);
+    let spalte = spalten.get(nr);
+    if (!spalte) spalten.set(nr, spalte = { u: nr * breiteSpalte, oben: v, unten: v });
+    spalte.oben = Math.min(spalte.oben, v);
+    spalte.unten = Math.max(spalte.unten, v);
+  }
+  const alle = [...spalten.values()].sort((a, b) => a.u - b.u).slice(1, -1); // die runden Enden stören
+  if (alle.length < 6) return;
+  // Ausgleichsparabel (kleinste Quadrate), u auf -1 bis 1 gebracht
+  const m = kasten.b / 2, S = [0, 0, 0, 0, 0], T = [0, 0, 0];
+  for (const p of alle) {
+    const u = p.u / m, v = (p.oben + p.unten) / 2;
+    for (let k = 0; k < 5; k++) S[k] += u ** k;
+    for (let k = 0; k < 3; k++) T[k] += v * u ** k;
+  }
+  const det = (a, b, c2) => a[0] * (b[1] * c2[2] - b[2] * c2[1]) - a[1] * (b[0] * c2[2] - b[2] * c2[0]) + a[2] * (b[0] * c2[1] - b[1] * c2[0]);
+  const z = [[S[0], S[1], S[2]], [S[1], S[2], S[3]], [S[2], S[3], S[4]]], D = det(...z);
+  if (Math.abs(D) < 1e-9) return;
+  const mit = (k) => det(...z.map((zeile, i) => zeile.map((wert, j) => (j === k ? T[i] : wert)))) / D;
+  const [p0, p1, p2] = [mit(0), mit(1), mit(2)];
+  const dicke = alle.map((p) => p.unten - p.oben + 1).sort((a, b) => a - b)[Math.floor(alle.length * 0.6)];
+  if (dicke > 0.85 * kasten.h) return; // Zeile ist gerade
+  kasten.bogen = [p0, p1 / m, p2 / (m * m)];
+  kasten.h = Math.max(3, dicke);
 }
 
 // Kleinstes gedrehtes Rechteck um die Punkte: Mitte, Breite (lange Seite), Höhe, Winkel
@@ -103,11 +136,13 @@ async function leseZeile({ zeichen: modell, alphabet }, { daten, breite, hoehe }
   const laenge = Math.max(16, Math.min(3200, Math.ceil((b / h) * ZEILENHOEHE)));
   const voll = Math.ceil(laenge / 8) * 8, n = voll * ZEILENHOEHE, eingabe = new Float32Array(3 * n);
   const c = Math.cos(winkel), s = Math.sin(winkel), schritt = h / ZEILENHOEHE;
+  const lage = Math.cos(winkel - kasten.w), vz = lage > 0 ? 1 : -1; // vz: Zeile wird andersherum gelesen
+  const [k0, k1, k2] = kasten.bogen && Math.abs(lage) > 0.9 ? [vz * kasten.bogen[0], kasten.bogen[1], vz * kasten.bogen[2]] : [0, 0, 0];
   const proben = Math.max(1, Math.min(3, Math.round(schritt))); // große Schrift beim Verkleinern mitteln
   for (let zy = 0; zy < ZEILENHOEHE; zy++) for (let zx = 0; zx < laenge; zx++) {
     let r = 0, g = 0, bl = 0;
     for (let py = 0; py < proben; py++) for (let px = 0; px < proben; px++) {
-      const u = (zx + (px + 0.5) / proben) * schritt - b / 2, v = (zy + (py + 0.5) / proben) * schritt - h / 2;
+      const u = (zx + (px + 0.5) / proben) * schritt - b / 2, v = (zy + (py + 0.5) / proben) * schritt - h / 2 + k0 + u * (k1 + u * k2);
       const x = Math.max(0, Math.min(breite - 1.001, mx + u * c - v * s - 0.5)), y = Math.max(0, Math.min(hoehe - 1.001, my + u * s + v * c - 0.5));
       const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = (y0 * breite + x0) * 4, j = i + breite * 4;
       const a1 = (1 - fx) * (1 - fy), a2 = fx * (1 - fy), a3 = (1 - fx) * fy, a4 = fx * fy;
@@ -194,7 +229,27 @@ function ordne(stuecke, richtung) {
     }
     if (bester) bester.push(z); else bloecke.push([z]);
   }
-  return bloecke.map((block) => block.map((z) => z.text).join("\n")).join("\n\n");
+  return bloecke.map((block) => ({ text: block.map((z) => z.text).join("\n"), teile: block.flatMap((z) => z.teile) }));
+}
+
+// Wo auf dem Foto steht die Zutatenliste? Anteile von 0 bis 1, damit foto.js den Ausschnitt heranzoomen kann.
+// klar: alle Zeilen der Liste wurden sicher gelesen, ein zweiter Blick ist nicht nötig.
+function findeListenbereich(bloecke, { breite, hoehe }) {
+  const block = bloecke.find((b) => /zuta[a-z]{2,3}\b|ingredients/i.test(b.text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  const teile = (block ? [block] : bloecke).flatMap((b) => b.teile);
+  if (!teile.length) return null;
+  const h = Math.max(...teile.map((t) => t.h));
+  let x0 = Infinity, y0 = Infinity, x1 = 0, y1 = 0;
+  for (const t of teile) {
+    const u = (Math.abs(Math.cos(t.winkel)) * t.b + Math.abs(Math.sin(t.winkel)) * t.h) / 2, v = (Math.abs(Math.sin(t.winkel)) * t.b + Math.abs(Math.cos(t.winkel)) * t.h) / 2;
+    x0 = Math.min(x0, t.x - u); x1 = Math.max(x1, t.x + u); y0 = Math.min(y0, t.y - v); y1 = Math.max(y1, t.y + v);
+  }
+  const rand = block ? 3 * h : h; // ringsum etwas mehr, falls Zeilen fehlen
+  return {
+    links: Math.max(0, x0 - rand) / breite, oben: Math.max(0, y0 - rand) / hoehe,
+    rechts: Math.min(breite, x1 + rand) / breite, unten: Math.min(hoehe, y1 + rand) / hoehe,
+    gefunden: Boolean(block), klar: Boolean(block) && teile.every((t) => t.text !== "[…]") && teile.reduce((summe, t) => summe + t.sicher * t.b, 0) / teile.reduce((summe, t) => summe + t.b, 0) >= 0.95,
+  };
 }
 
 async function lies({ gross, klein }) {
@@ -204,7 +259,7 @@ async function lies({ gross, klein }) {
   zeiten.push(performance.now());
   if (!kaesten.length) return { text: "", woerter: [] };
   const fx = gross.breite / klein.breite, fy = gross.hoehe / klein.hoehe, f = (fx + fy) / 2;
-  const auswahl = kaesten.map((k) => ({ x: k.x * fx, y: k.y * fy, b: k.b * f, h: k.h * f, w: k.w }))
+  const auswahl = kaesten.map((k) => ({ x: k.x * fx, y: k.y * fy, b: k.b * f, h: k.h * f, w: k.w, bogen: k.bogen && [k.bogen[0] * f, k.bogen[1], k.bogen[2] / f] }))
     .filter((k) => k.h >= 6).sort((a, b) => b.b - a.b).slice(0, 220);
   if (!auswahl.length) return { text: "", woerter: [] };
   // Auf einer Packung kann Text längs und quer stehen. Beide Gruppen werden getrennt gelesen, die größere zuerst.
@@ -215,7 +270,7 @@ async function lies({ gross, klein }) {
   if (!lange.length) gruppen[0] = [...auswahl];
   const laenge = (g) => g.reduce((a, k) => a + k.b / k.h, 0);
   gruppen.sort((a, b) => laenge(b) - laenge(a));
-  const texte = [], gelesen = [];
+  const bloecke = [], gelesen = [];
   for (const [nr, gruppe] of gruppen.entries()) {
     if (!gruppe.length) continue;
     const richtung = await findeRichtung(modelle, gross, gruppe), stuecke = [];
@@ -231,12 +286,12 @@ async function lies({ gross, klein }) {
       if (text && sicher >= 0.5) stuecke.push({ ...k, winkel, text, sicher });
       else if (text.length > 4 && k.b > 4 * k.h) stuecke.push({ ...k, winkel, text: "[…]", sicher }); // unlesbare Zeile sichtbar machen
     }
-    texte.push(ordne(stuecke, richtung));
+    bloecke.push(...ordne(stuecke, richtung));
     gelesen.push(...stuecke);
   }
   zeiten.push(performance.now());
   return {
-    text: texte.filter(Boolean).join("\n\n"),
+    text: bloecke.map((b) => b.text).join("\n\n"), liste: findeListenbereich(bloecke, gross),
     woerter: gelesen.flatMap((g) => g.text.split(/\s+/).map((text) => ({ text, sicher: g.sicher * 100 }))),
     zeiten: [zeiten[1] - zeiten[0], zeiten[2] - zeiten[1]].map(Math.round), zeilen: auswahl.length,
   };

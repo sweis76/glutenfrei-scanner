@@ -3,7 +3,7 @@
 if (typeof require !== "undefined") Object.assign(globalThis, require("./regeln.js"));
 
 // Diese Wörter bedeuten sicher Gluten. Weizenstärke kann glutenfrei verarbeitet sein, sie zählt als "möglich".
-const SICHER = /weizen(?!st[äa]rke)|roggen|gerste|dinkel|gr[uü]nkern|\bemmer\b|einkorn|kamut|khorasan|triticale|seitan|bulgur|couscous|\bwheat(?! starch)|barley|\brye\b|\bspelt|froment|\bbl[eé]\b|\borge\b|seigle|[eé]peautre|frumento|\btrigo\b|tarwe|gluten/gi;
+const SICHER = /we[il1|]zen(?!st[äa]rke)|roggen|gerste|dinkel|gr[uü]nkern|\bemmer\b|einkorn|kamut|khorasan|triticale|seitan|bulgur|couscous|\bwheat(?! starch)|barley|\brye\b|\bspelt|froment|\bbl[eé]\b|\borge\b|seigle|[eé]peautre|frumento|\btrigo\b|tarwe|gluten/gi;
 const SPUREN = /\b(kann|können|könnte)\b[^.]{0,80}?(spuren|enthalten)|\bspuren\b|\btraces?\b|\bmay contain\b|\bpeut contenir\b/i;
 
 // Lesefehler: Wörter, die einem Getreide bis auf einen Buchstaben gleichen, zum Beispiel "Weizcn".
@@ -122,7 +122,8 @@ function angabeIn(davor) {
 // Sucht den Anfang der Zutatenliste. "Zutaten für 6 Stück" oder "die restlichen Zutaten" gehören zu einem Rezept.
 const REZEPT = /zutaten\s+für\b|zubereitung|backzeit|umluft|unterhitze/i;
 function findeListe(text) {
-  const treffer = [...text.matchAll(/zutat(en)?\b|ingredients|ingr[eé]dients/gi)].filter((t) => {
+  // Auch verlesen: "Žutaten", "Zutater", "Zulaten"
+  const treffer = [...ohneAkzente(text).matchAll(/zutat(en)?\b|\bzu[tl]at[eo][nrm]\b|ingredients/gi)].filter((t) => {
     const vorher = text.slice(Math.max(0, t.index - 14), t.index), nachher = text.slice(t.index + t[0].length, t.index + t[0].length + 16);
     return !/^\s*(für|zum|unterr|verm|verr|misch|geben|gut )/i.test(nachher) && !/(teig|restlichen?|weiteren?|übrigen?|alle|trockenen?)\s*$/i.test(vorher);
   });
@@ -142,6 +143,31 @@ function findeWarnungDavor(text) {
   return null;
 }
 
+// Für die Anzeige: nur die Zutatenliste, dazu jeder Satz dahinter mit einer Markierung oder einem "Kann ... enthalten".
+// Bewertet wird immer der ganze Text. Bricht die Liste ohne Punkt ab, wird nichts weggelassen, es könnte noch etwas folgen.
+function kuerze(stuecke, text, ende) {
+  if (!/[.*)\]]\s*$/.test(text.slice(0, ende)) || ende >= text.length) return stuecke;
+  const zeigen = [[0, ende]];
+  const saetze = [...text.slice(ende).matchAll(/[^.]+\.?/g)].map((t) => [ende + t.index, ende + t.index + t[0].length]);
+  let ort = 0;
+  const marken = stuecke.map((s) => [ort, ort += s.text.length, s.art]).filter((m) => m[2]);
+  for (const [von, bis] of saetze)
+    if (marken.some((m) => m[0] < bis && m[1] > von) || /\b(kann|können)\b.*(enthalten|spuren)/i.test(text.slice(von, bis))) zeigen.push([von, bis]);
+  const kurz = [];
+  let vorher = 0;
+  for (const [von, bis] of zeigen) {
+    if (von > vorher) kurz.push({ text: " … ", art: "", spur: false });
+    let p = 0;
+    for (const s of stuecke) {
+      const teil = s.text.slice(Math.max(0, von - p), Math.max(0, bis - p));
+      if (teil) kurz.push({ ...s, text: teil });
+      p += s.text.length;
+    }
+    vorher = bis;
+  }
+  return kurz;
+}
+
 // Bewertet den Text von einem Foto. Das Ergebnis ist höchstens blau, nie "glutenfrei" in Grün.
 //   gelesen   { text, woerter } aus foto.js
 //   warnung   Hinweis auf Gluten aus einem vorherigen Barcode-Scan oder null
@@ -152,7 +178,13 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   const text = anfang < 0 ? ganz : ganz.slice(anfang);
   const davor = anfang > 0 ? findeWarnungDavor(ganz.slice(0, anfang)) : null;
   const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe });
-  const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, stuecke });
+  // Nur die deutsche Liste zählt für die Lesbarkeit, nicht Hinweise, Tabellen oder andere Sprachen dahinter.
+  // Endet der Textblock der Liste mit einem Punkt, ist sie vollständig. Unlesbares daneben spielt dann keine Rolle.
+  const schnitt = text.search(/ingr[eé]dients|kann spuren|hinweis|nach dem öffnen|mindestens haltbar|(?:durchschnittliche )?nährwert|brennwert|referenzmenge|bezogen auf/i);
+  const roh = String(gelesen.text), block = glaette(roh.slice(Math.max(0, findeListe(roh))).split(/\n\s*\n/)[0]);
+  let ende = schnitt > 0 ? schnitt : text.length;
+  if (block.endsWith(".") && text.startsWith(block)) ende = Math.min(ende, block.length);
+  const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, stuecke: anfang < 0 ? stuecke : kuerze(stuecke, text, ende) });
   const fund = (...gruende) => ({ ...antwort("unklar", ...gruende), fund: true }); // unklar wegen eines Hinweises auf Gluten
   const sicher = stuecke.filter((s) => s.art === "gluten");
   const spuren = stuecke.filter((s) => s.spur && s.art);
@@ -186,11 +218,7 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   if (moeglich.length) return fund(`Das kann auf Gluten hinweisen: ${kommaListe(moeglich)}.`);
 
   if (anfang < 0) return antwort("unklar", "Auf dem Foto ist keine Zutatenliste zu erkennen.", "Sie steht meist auf der Rückseite. Fotografiere sie ganz, ab dem Wort „Zutaten“.");
-  // Nur die deutsche Liste zählt für die Lesbarkeit, nicht Hinweise, Tabellen oder andere Sprachen dahinter
-  let liste = text.split(/ingr[eé]dients|kann spuren|hinweis|nach dem öffnen|mindestens haltbar|(?:durchschnittliche )?nährwert|brennwert|referenzmenge|bezogen auf/i)[0];
-  // Endet der Textblock der Liste mit einem Punkt, ist sie vollständig. Unlesbares daneben spielt dann keine Rolle.
-  const roh = String(gelesen.text), block = glaette(roh.slice(Math.max(0, findeListe(roh))).split(/\n\s*\n/)[0]);
-  if (block.endsWith(".") && liste.startsWith(block)) liste = block;
+  const liste = text.slice(0, ende);
   const woerter = (liste.match(/[a-zäöüß]{4,}/gi) || []);
   const bekannt = woerter.filter((w) => BEKANNT.test(w) || FUELLWORT.test(w)).length;
   if (bekannt < 1 || bekannt / woerter.length < 0.3 || leseSicherheit(gelesen.woerter) < 60)

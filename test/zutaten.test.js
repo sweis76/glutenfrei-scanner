@@ -72,3 +72,8 @@ p('spargel: tabelle mittendrin','ZUTATEN: Spargel, Wasser, NÄHRWERTE** Speisesa
 p('spuren hinter der tabelle','ZUTATEN: Spargel, Wasser, Speisesalz, Zucker.\n\nNährwerte Salz\n\nKann Spuren von Weizen enthalten','unklar',{});
 p('gluten hinter der tabelle','ZUTATEN: Spargel, Wasser, Speisesalz, Zucker.\n\nNährwerte Salz\n\nWeizenmehl','gluten',{});
 p('unlesbare zeile in der liste','ZUTATEN: Spargel, Wasser, Zucker,\n[…]\nSpeisesalz.\n\nNährwerte','pruefen',{});
+const zeig=(name,text,soll)=>t('anzeige: '+name,()=>a.equal(bewerteFotos([g(text)]).stuecke.map(s=>s.text).join(''),soll));
+zeig('ohne tabelle','ZUTATEN:\nSpargel, Wasser, Salz.\n\nKohlenhydrate\n\n*Referenzmenge für Erwachsene (8400kJ/2000kcal)','ZUTATEN: Spargel, Wasser, Salz.');
+zeig('spuren bleiben','ZUTATEN: Spargel, Wasser, Salz.\n\nBrennwert 3 g. Kann Spuren von Weizen enthalten. Trocken lagern.','ZUTATEN: Spargel, Wasser, Salz. …  Kann Spuren von Weizen enthalten.');
+zeig('liste ohne ende','ZUTATEN: Spargel, Wasser, NÄHRWERTE** Speisesalz, Zucker','ZUTATEN: Spargel, Wasser, NÄHRWERTE** Speisesalz, Zucker');
+f('l statt i','Zutaten: Zucker, Welzenmehl, Salz','gluten');
