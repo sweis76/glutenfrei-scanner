@@ -22,7 +22,7 @@ p('angabe','Cerealien mit Füllung — glutenfrei — '+L,'packung');p('erst fra
 p('verneint vom nutzer','Riegel glutenfrei Zutaten: Mais, Zucker, Salz.','pruefen',{angabeGilt:false});
 p('hafer','Müsli — glutenfrei — Zutaten: Hafermehl glutenfrei, Zucker, Salz.','packung');
 t('packung: haferhinweis',()=>a.match(bewerteFotos([g('Müsli — glutenfrei — Zutaten: Hafermehl, Zucker, Salz.')],{bestaetigt:true}).gruende.join(),/Hafer/));
-p('nur hafer glutenfrei','Müsli Zutaten: Hafermehl glutenfrei, Zucker, Salz.','unklar');
+p('nur hafer glutenfrei','Müsli Zutaten: Hafermehl glutenfrei, Zucker, Salz.','hafer');
 p('weizenmehl schlaegt angabe','Riegel glutenfrei '+L+' Weizenmehl','unklar');
 p('spuren schlagen angabe','Riegel glutenfrei '+L+' Kann Spuren von Weizen enthalten.','unklar');
 p('spuren englisch','Riegel glutenfrei '+L+' May contain traces of wheat.','unklar');
@@ -38,3 +38,10 @@ p('mit englischer liste','Bits — glutenfrei — Zutaten: Maismehl, Hafermehl g
 p('gluten im englischen teil','Bits — glutenfrei — Zutaten: Maismehl, Zucker, Salz. Ingredients: wheat flour, sugar','unklar');
 p('angabe nur englisch','Bits Zutaten: Maismehl, Zucker, Salz. GB: Crispy cereals — gluten free — Ingredients: corn flour, sugar','packung');
 p('hafer vor englischer liste','Bits Zutaten: Hafermehl, Zucker, Salz mit oats gluten free. Ingredients: oat flour, sugar','unklar');
+p('gluton free','Bits — glutenfrei — Zutaten: Maismehl, Zucker, Salz. Information: Gluton free oats may be tolerated','packung');
+p('gluton allein ohne angabe','Bits Zutaten: Mais, Zucker, Gluton','unklar');
+p('spuren von gluton','Bits — glutenfrei — Zutaten: Mais, Zucker. Kann Spuren von Gluton enthalten','unklar');
+p('gemischter hafer','Müsli Zutaten: Hafermehl glutenfrei, Haferkleie, Salz.','unklar');
+p('rezept','Glutenfreie Törtchen Zutaten für 6 Stück: 60 g Kokosöl, 200 g Weizenmehl. Zubereitung: Restliche Teigzutaten vermengen, die weiteren Zutaten unterrühren','unklar');
+t('rezept: meldung',()=>a.match(bewerteFotos([g('Zutaten für 6 Stück: 60 g Kokosöl. Zubereitung: rühren')]).gruende[0],/Rezept/));
+p('rezept neben echter liste','Zutaten für 6 Stück: 60 g Kokosöl. Zutaten: Mais, Weizenmehl','gluten');

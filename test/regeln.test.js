@@ -8,7 +8,7 @@ c('widerspruch',{allergens_tags:['en:gluten']},'unklar');c('allergen',{labels_ta
 c('zutat',{labels_tags:[],ingredients_tags:['en:wheat']},'gluten');c('widerspruch zutat',{ingredients_tags:['en:barley']},'unklar');
 c('text weizen',{ingredients_text:'Weizenmehl'},'unklar');c('text de',{ingredients_text_de:'Gerstenmalz'},'unklar');
 c('weizenstaerke',{ingredients_text:'Weizenstärke'},'unklar');c('buchweizen',{ingredients_text:'Buchweizenmehl, Maltodextrin'},'glutenfrei');
-c('gf hafer',{ingredients_text:'glutenfreie Haferflocken'},'glutenfrei');c('hafer',{ingredients_text:'Haferflocken'},'unklar');
+c('gf hafer',{ingredients_text:'glutenfreie Haferflocken'},'glutenfrei');c('hafer mit label',{ingredients_text:'Haferflocken'},'hafer');
 c('spuren text',{ingredients_text:'Reis. Kann Spuren von Gluten enthalten'},'unklar');c('traces weizen',{traces_tags:['de:weizen']},'unklar');
 c('anderer code',{code:'123'},'unklar');c('kosmetik',{product_type:'beauty'},'unklar');
 c('haendler',{code:'20005733'},'frage','20005733');c('haendler gluten',{code:'20005733',labels_tags:[],allergens_tags:['en:gluten']},'gluten','20005733');
@@ -43,3 +43,30 @@ c('selbst: nur ziffern',u('4 001686 322840'),'unklar');
 c('selbst: allergen zaehlt',u(T,{allergens_tags:['en:gluten']}),'gluten');
 c('selbst: spuren-tag zaehlt',u(T,{traces_tags:['en:gluten']}),'unklar');
 c('keine: name crisp',{...o,product_name:'Riegel mit Crisp'},'unklar');
+// Glutenfreier Hafer nach dem Barcode-Scan
+const M='Vollkorn-Haferflocken glutenfrei (66%), Zucker, Kakaomasse, Maisgrieß, Quinoamehl, Reismehl, Speisesalz. Hinweis für Allergiker: Kann weitere Schalenfrüchte und Erdnuss enthalten.';
+const H={...o,ingredients_text:M,product_name:'Hafer-Musli',ingredients_tags:['en:oat-flakes','en:sugar'],categories_tags:['en:breakfast-cereals','en:mueslis'],ingredients_n:9};
+c('hafer: koelln',H,'hafer');c('hafer: als kursiv',{...H,ingredients_text:'_Hafer_flocken (glutenfrei), Zucker, Salz'},'hafer');
+c('hafer: davor',{...H,ingredients_text:'glutenfreie Vollkorn-Haferflocken, Zucker'},'hafer');
+c('hafer: nicht frei',{...H,ingredients_text:'Haferflocken, Zucker'},'unklar');
+c('hafer: nur einer frei',{...H,ingredients_text:'Haferflocken glutenfrei, Haferkleie, Zucker'},'unklar');
+c('hafer: mit weizen',{...H,ingredients_text:'Haferflocken glutenfrei, Weizenmehl'},'unklar');
+c('hafer: mit weizen-tag',{...H,ingredients_tags:['en:oat-flakes','en:wheat']},'gluten');
+c('hafer: mit malz',{...H,ingredients_text:'Haferflocken glutenfrei, Gerstenmalzextrakt'},'unklar');
+c('hafer: komma trennt',{...H,ingredients_text:'Haferflocken, glutenfreie Stärke'},'unklar');
+c('hafer: spuren',{...H,traces_tags:['en:gluten']},'unklar');c('hafer: spuren im text',{...H,ingredients_text:M+' Kann Spuren von Weizen enthalten'},'unklar');
+c('hafer: allergen ohne label',{...H,allergens_tags:['en:gluten']},'unklar');
+c('hafer: allergen mit label',{...H,labels_tags:['en:no-gluten'],allergens_tags:['en:gluten']},'glutenfrei');
+c('hafer: label, hafer unbezeichnet',{...H,labels_tags:['en:no-gluten'],allergens_tags:['en:gluten'],ingredients_text:'Haferflocken, Zucker'},'hafer');
+c('hafer: label, allergen und weizen',{...H,labels_tags:['en:no-gluten'],allergens_tags:['en:gluten'],ingredients_text:'Haferflocken, Weizenmehl'},'unklar');
+c('hafer: spanisch',{...H,labels_tags:['en:no-gluten'],ingredients_text:'100% copos de avena integrales sin gluten',ingredients_tags:[]},'glutenfrei');
+c('hafer: name weizen',{...H,product_name:'Weizen-Hafer-Müsli'},'unklar');
+c('allergen ohne hafer bleibt rot',{...o,allergens_tags:['en:gluten'],ingredients_text:'Reis'},'gluten');
+c('allergen mit normalem hafer bleibt rot',{...o,allergens_tags:['en:gluten'],ingredients_text:'Haferflocken'},'gluten');
+
+t("glutenfreier Hafer verdeckt kein anderes Getreide", () => {
+  for (const liste of ["Glutenfreier Weizen Hafer, Zucker", "glutenfrei Gerste Haferflocken, Salz", "Haferflocken glutenfrei, Weizenmehl, Salz", "Haferflocken (nicht glutenfrei), Salz"]) {
+    const r = bewerte({ code: "4000417025005", product_name: "Test", lang: "de", ingredients_text: liste, ingredients_n: 3, unknown_ingredients_n: 0 }, "4000417025005");
+    a.ok(["gluten", "unklar"].includes(r.ergebnis), liste + ": " + r.ergebnis);
+  }
+});

@@ -136,6 +136,7 @@ const TEXTE = {
   frage: ["?", "Ist es dieses Produkt?", "Vergleiche Name und Marke mit der Packung."],
   pruefen: ["?", "Stimmt die Liste?", "Vergleiche den Text unten mit der Packung. Ist er richtig und vollständig, auch beim Hinweis auf Spuren?"],
   angabe: ["?", "Steht „glutenfrei“ auf der Packung?", "Schau nach. Gilt die Angabe für dieses Produkt, und passt der Text unten zur Packung?"],
+  hafer: ["i", "Enthält glutenfreien Hafer", "Sonst wurde kein Gluten gefunden. Spuren sind möglich, bitte Packung prüfen."],
   packung: ["i", "Auf der Packung steht „glutenfrei“", "Die App hat nur den Text gelesen. Es gilt, was auf der Packung steht."],
   unklar: ["?", "Unklar", "Bitte Packung prüfen."],
   fehler: ["!", "Keine Antwort", "Es gibt noch kein Ergebnis."],

@@ -26,6 +26,7 @@ const GLUTEN_GRUPPEN = new Set([
 
 // Harmlose Ausdrücke, die solche Wörter enthalten. Sie werden vor der Suche entfernt.
 const HARMLOS = [
+  /(mais|reis|hirse|kichererbsen|linsen)[\s-]?grie(ß|ẞ|ss)[a-zäöüß]*/gi,
   /gluten[\s-]?frei\w*[\s-]+hafer[\wäöüß]*/gi,
   /gluten[\s-]?free[\s-]+oats?\b/gi,
   /gluten[\s-]?frei\w*/gi, /gluten[\s-]?free/gi,
@@ -38,6 +39,17 @@ const HARMLOS = [
   /buchweizen[a-zäöüß]*/gi, /buckwheat/gi, /bl[eé][\s-]noir/gi,
   /malto[\s-]?dextrin\w*/gi, /maltit\w*/gi, /maltose/gi,
 ];
+
+// Hafer, der ausdrücklich als glutenfrei bezeichnet ist: "Haferflocken glutenfrei", "glutenfreier Hafer",
+// "oat flour¹ gluten free", "copos de avena sin gluten". Dazwischen darf kein Komma stehen.
+const HAFERWORT = "(?:[a-zäöüß]*-)?(?:[a-zäöüß]*ha[fv]er[a-zäöüß]*|oats?|avoine|avena)";
+const FREI = "(?:gluten[\\s-]?frei[a-z]*|gluten[\\s-]?free|sans[\\s-]gluten|sin[\\s-]gluten|senza[\\s-]glutine)";
+const HAFER_GLUTENFREI = new RegExp(
+  `(?<![a-zäöüß-])${HAFERWORT}(?:\\s+(?:flour|flakes|bran|integrales?|suaves?|complets?|integrali|delicati))*[\\s¹²³*'’"()\\d-]{0,8}${FREI}` +
+  `|${FREI}[\\s-]+(?:(?!weizen|gerste|roggen|dinkel|wheat|barley|rye)[a-zäöüß]+[\\s-]+)?${HAFERWORT}`, "gi");
+const HAFER = /ha[fv]er|\boats?\b|avoine|avena/i;
+
+const glattFuerSuche = (text) => String(text).normalize("NFC").replace(/[_\u00ad]/g, "").replace(/([a-zäöüß])\s*-\s+(?=[a-zäöüß])(?!und|oder)/g, "$1");
 
 function sucheWort(text, ausdruck) {
   // Unterstriche und weiche Trennzeichen stören die Suche. Getrennte Wörter
@@ -101,6 +113,7 @@ function listeSelbstPruefen(text) {
 //   "keine"      nicht als glutenfrei eingetragen, aber in den Zutaten wurde kein Gluten gefunden
 //   "frage"      Händlernummer: erst fragen, ob es wirklich dieses Produkt ist
 //   "unklar"     alles andere, mit Grund
+//   "hafer"      enthält als glutenfrei bezeichneten Hafer, sonst wurde kein Gluten gefunden
 function bewerte(produkt, nummer, bestaetigt = false) {
   const unklar = (...gruende) => ({ ergebnis: "unklar", gruende });
   if (!produkt || typeof produkt !== "object") return unklar("Zu diesem Produkt gibt es keine Daten.");
@@ -126,6 +139,18 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   if (labels.includes("en:contains-gluten")) belege.push("Der Eintrag trägt den Hinweis „enthält Gluten“.");
   if (zutaten.some((z) => GLUTEN_ZUTATEN.has(z))) belege.push("In der Zutatenliste steht glutenhaltiges Getreide.");
 
+  // Hafer zählt bei Allergenen immer als "glutenhaltiges Getreide", auch glutenfreier. Darum gesondert prüfen:
+  // Bleibt ohne Hafer nichts Verdächtiges übrig, und ist der Hafer oder das ganze Produkt als glutenfrei bezeichnet?
+  const ohneFreienHafer = texte.map((t) => glattFuerSuche(t).replace(HAFER_GLUTENFREI, " "));
+  const hatHafer = texte.some((t) => HAFER.test(t));
+  const freierHafer = hatHafer && ohneFreienHafer.every((t) => !HAFER.test(t));
+  const nurHafer = hatHafer && (freierHafer || sagtGlutenfrei)
+    && ohneFreienHafer.every((t) => !verdachtsWort(t.replace(new RegExp(HAFERWORT, "gi"), " ")));
+
+  const nurAllergenEintrag = belege.length === 1 && allergene.includes("en:gluten");
+  if (nurHafer && nurAllergenEintrag && !sagtGlutenfrei)
+    return { ...unklar("Gluten ist als Allergen eingetragen, in der Liste steht aber nur glutenfreier Hafer.", "Schau auf der Packung nach der Angabe „glutenfrei“."), warnt: false };
+  if (nurHafer && nurAllergenEintrag) belege.length = 0;
   if (belege.length && sagtGlutenfrei)
     return { ...unklar("Die Angaben widersprechen sich.", "Das Produkt ist als glutenfrei eingetragen.", ...belege), warnt: true };
   if (belege.length) return { ergebnis: "gluten", gruende: belege };
@@ -133,9 +158,10 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   // Ab hier gibt es keinen sicheren Beleg für Gluten. Jeder Zweifel führt zu "unklar".
   const zweifel = [];
   if (spuren.includes("en:gluten")) zweifel.push("Das Produkt kann Spuren von Gluten enthalten.");
-  const wort = [...texte, ...allergene, ...spuren, ...zutaten, ...labels].map(verdachtsWort).find(Boolean);
+  const nichtHafer = (kennungen) => nurHafer ? kennungen.filter((k) => !HAFER.test(k) && k !== "en:gluten") : kennungen;
+  const wort = [...(nurHafer ? [] : texte), ...nichtHafer(allergene), ...spuren, ...nichtHafer(zutaten), ...labels].map(verdachtsWort).find(Boolean);
   if (wort && !zweifel.length) zweifel.push(`In den Angaben steht „${wort}“. Das kann auf Gluten hinweisen.`);
-  const warnt = zweifel.length > 0; // echter Hinweis auf Gluten, nicht nur fehlende Daten
+  const warnt = zweifel.length > 0 && !(spuren.length === 0 && wort && HAFER.test(wort)); // echter Hinweis auf Gluten, nicht nur fehlende Daten
   if (!texte.length) zweifel.push("Die Zutatenliste fehlt in der Datenbank.");
   if (istThekennummer(nummer)) zweifel.push("Das ist eine Nummer der Frischetheke. Sie steht nicht für ein bestimmtes Produkt.");
 
@@ -144,7 +170,10 @@ function bewerte(produkt, nummer, bestaetigt = false) {
     const lesbar = SPRACHEN.some((s) => text("ingredients_text_" + s) || (produkt.lang === s && text("ingredients_text")));
     const anzahl = Number(produkt.ingredients_n) || 0;
     const unbekannt = Number(produkt.unknown_ingredients_n) || 0;
-    const imNamen = [text("product_name"), text("product_name_de")].map((n) => verdachtsWort(n) || sucheWort(n, UNGENAU)).find(Boolean);
+    // "Hafer-Müsli" im Namen ist erklärt, wenn die Liste glutenfreien Hafer nennt
+    const name = (feld) => nurHafer ? text(feld).replace(/hafer[a-zäöüß]*|m[uü]e?sli|flocken|cerealien|oats?\b/gi, " ") : text(feld);
+    const imNamen = [name("product_name"), name("product_name_de")].map((n) => verdachtsWort(n) || sucheWort(n, UNGENAU)).find(Boolean);
+    const erklaert = nurHafer ? ["en:breakfast-cereals", "en:cereals-and-their-products", "en:mueslis"] : [];
     const ungenau = texte.map((t) => sucheWort(t, UNGENAU)).find(Boolean);
     const gelesen = lesbar && anzahl > 0 && unbekannt / anzahl <= 0.34;
     const selbstGelesen = !gelesen && texte.every(listeSelbstPruefen);
@@ -152,7 +181,7 @@ function bewerte(produkt, nummer, bestaetigt = false) {
     else if (!gelesen && !selbstGelesen) zweifel.push("Die Zutatenliste in der Datenbank ist unvollständig oder schlecht lesbar.");
     else if (ungenau) zweifel.push(`In den Zutaten steht „${ungenau}“, ohne dass das Getreide klar ist.`);
     else if (imNamen) zweifel.push(`Der Produktname enthält „${imNamen}“, die Zutatenliste erklärt das nicht.`);
-    else if (liste("categories_tags").some((k) => GLUTEN_GRUPPEN.has(k)))
+    else if (liste("categories_tags").some((k) => GLUTEN_GRUPPEN.has(k) && !erklaert.includes(k)))
       zweifel.push("Solche Produkte enthalten meist Gluten, in der Zutatenliste steht aber nichts dazu.");
   }
   if (zweifel.length) return { ...unklar(...zweifel), warnt };
@@ -162,9 +191,15 @@ function bewerte(produkt, nummer, bestaetigt = false) {
       return unklar("Diese Nummer vergibt der Händler selbst, und Name oder Marke fehlen in der Datenbank.");
     return { ergebnis: "frage", gruende: ["Diese Nummer vergibt der Händler selbst. Ein anderer Laden kann sie für ein anderes Produkt nutzen."] };
   }
+  const haferHinweis = "Enthält Hafer. Auch glutenfreien Hafer vertragen nicht alle mit Zöliakie. Frag im Zweifel deinen Arzt.";
+  if (nurHafer && !(sagtGlutenfrei && freierHafer)) return {
+    ergebnis: "hafer",
+    gruende: [sagtGlutenfrei ? "Das Produkt ist als glutenfrei eingetragen." : "Der Hafer ist in der Zutatenliste als glutenfrei bezeichnet. Das gilt nur für den Hafer.",
+      "Andere glutenhaltige Zutaten stehen nicht in der Liste.", haferHinweis],
+  };
   if (sagtGlutenfrei) return {
     ergebnis: "glutenfrei",
-    gruende: ["Das Produkt ist als glutenfrei eingetragen.", "In Zutaten, Allergenen und Spuren steht kein Hinweis auf Gluten."],
+    gruende: [...(nurHafer ? [haferHinweis] : []), "Das Produkt ist als glutenfrei eingetragen.", "In Zutaten, Allergenen und Spuren steht kein Hinweis auf Gluten."],
   };
   return {
     ergebnis: "keine",
@@ -172,4 +207,4 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   };
 }
 
-if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort, listeSelbstPruefen, HARMLOS, VERDACHT, UNGENAU, BEKANNT, FUELLWORT };
+if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort, listeSelbstPruefen, HARMLOS, VERDACHT, UNGENAU, BEKANNT, FUELLWORT, HAFER_GLUTENFREI };

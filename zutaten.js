@@ -39,6 +39,13 @@ function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false } = {
   const text = glaette(roh);
   // Harmlose Ausdrücke wie "Buchweizen" durch gleich viele Punkte ersetzen, damit die Stellen stimmen
   let suche = text;
+  // Hafer, der ausdrücklich glutenfrei ist, merken und getrennt behandeln
+  const freierHafer = [...suche.matchAll(HAFER_GLUTENFREI)].map((t) => {
+    const hafer = t[0].match(/[a-zäöüß-]*ha[fv]er[a-zäöüß]*|oats?|avoine|avena/i);
+    return [t.index + hafer.index, t.index + hafer.index + hafer[0].length];
+  });
+  if (ausFoto) suche = suche.replace(/\bgl[a-zäöü]{3,4}[\s-]?fr(e[ei]|[a-z|]{1,2})\b/gi, (t) => "·".repeat(t.length)); // "Gluton free"
+  suche = suche.replace(HAFER_GLUTENFREI, (t) => "·".repeat(t.length));
   for (const harmlos of HARMLOS) suche = suche.replace(harmlos, (t) => "·".repeat(t.length));
   const art = new Array(text.length).fill("");
   const spur = [];
@@ -64,11 +71,13 @@ function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false } = {
     for (let i = von; i < bis; i++) if (art[i]) { art[i] = "moeglich"; spur[i] = true; }
     ab = Math.max(bis, von + 1);
   }
+  const istFrei = [];
+  for (const [von, bis] of freierHafer) for (let i = von; i < bis; i++) { art[i] = "moeglich"; istFrei[i] = true; }
   const stuecke = [];
   for (let i = 0; i < text.length; i++) {
     const letztes = stuecke[stuecke.length - 1];
-    if (letztes && letztes.art === art[i]) letztes.text += text[i];
-    else stuecke.push({ text: text[i], art: art[i], spur: Boolean(spur[i]) });
+    if (letztes && letztes.art === art[i] && letztes.freierHafer === Boolean(istFrei[i])) letztes.text += text[i];
+    else stuecke.push({ text: text[i], art: art[i], spur: Boolean(spur[i]), freierHafer: Boolean(istFrei[i]) });
   }
   return stuecke;
 }
@@ -82,7 +91,8 @@ const KEINE_ANGABE = /nicht|kein|auch|fast|weitere|andere|sortiment|rezept|leben
 function findeAngabeGlutenfrei(roh) {
   const text = glaette(roh);
   // Vor der ersten Liste zählt der ganze Text, vor weiteren Listen (andere Sprachen) nur das Stück direkt davor.
-  const listen = [...text.matchAll(/zutat(en)?\b|ingredients/gi)];
+  if (findeListe(text) < 0) return false;
+  const listen = [...text.slice(findeListe(text)).matchAll(/zutat(en)?\b|ingredients/gi)].map((l) => ({ index: l.index + findeListe(text) }));
   return listen.some((l, i) => angabeIn(text.slice(i ? Math.max(0, l.index - 30) : 0, l.index)));
 }
 function angabeIn(davor) {
@@ -95,13 +105,23 @@ function angabeIn(davor) {
   return false;
 }
 
+// Sucht den Anfang der Zutatenliste. "Zutaten für 6 Stück" oder "die restlichen Zutaten" gehören zu einem Rezept.
+const REZEPT = /zutaten\s+für\b|zubereitung|backzeit|umluft|unterhitze/i;
+function findeListe(text) {
+  const treffer = [...text.matchAll(/zutat(en)?\b|ingredients|ingr[eé]dients/gi)].filter((t) => {
+    const vorher = text.slice(Math.max(0, t.index - 14), t.index), nachher = text.slice(t.index + t[0].length, t.index + t[0].length + 16);
+    return !/^\s*(für|zum|unterr|verm|verr|misch|geben|gut )/i.test(nachher) && !/(teig|restlichen?|weiteren?|übrigen?|alle|trockenen?)\s*$/i.test(vorher);
+  });
+  return treffer.length ? treffer[0].index : -1;
+}
+
 // Bewertet den Text von einem Foto. Das Ergebnis ist höchstens blau, nie "glutenfrei" in Grün.
 //   gelesen   { text, woerter } aus foto.js
 //   warnung   Hinweis auf Gluten aus einem vorherigen Barcode-Scan oder null
 //   angabe    auf der Packung steht "glutenfrei" zum ganzen Produkt
 function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = false } = {}) {
   const ganz = glaette(gelesen.text);
-  const anfang = ganz.search(/zutat(en)?\b|ingredients|ingr[eé]dients/i);
+  const anfang = findeListe(ganz);
   const text = anfang < 0 ? ganz : ganz.slice(anfang);
   const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe });
   const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, stuecke });
@@ -110,6 +130,8 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   const spuren = stuecke.filter((s) => s.spur && s.art);
   let moeglich = stuecke.filter((s) => s.art === "moeglich");
 
+  if (anfang < 0 && REZEPT.test(ganz))
+    return antwort("unklar", "Das ist ein Rezept, nicht die Zutatenliste.", "Die Zutatenliste steht an einer anderen Stelle der Packung, oft an der Seite. Sie beginnt mit „Zutaten:“.");
   if (sicher.length && (angabe || /gluten[\s-]?frei\b/i.test(ganz)))
     return fund("Auf dem Foto steht „glutenfrei“ und zugleich glutenhaltiges Getreide.", `Gefunden: ${kommaListe(sicher)}.`);
   if (sicher.length) return antwort("gluten", `In der Zutatenliste steht: ${kommaListe(sicher)}.`);
@@ -118,13 +140,17 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
 
   // Ist das ganze Produkt als glutenfrei ausgewiesen, gilt das auch für Hafer und Weizenstärke darin.
   const hinweise = [];
+  const haferHinweis = "Enthält Hafer. Auch glutenfreien Hafer vertragen nicht alle mit Zöliakie. Frag im Zweifel deinen Arzt.";
+  const freierHafer = moeglich.some((s) => s.freierHafer);
+  moeglich = moeglich.filter((s) => !s.freierHafer);
+  if (freierHafer) hinweise.push(haferHinweis);
   if (angabe) {
     const istHafer = (s) => /ha[fv]er|ho[fv]er|\boats?\b|avoine|avena/i.test(s.text);
     const istStaerke = (s) => /weizenst[äa]rke|wheat starch/i.test(s.text);
-    if (moeglich.some(istHafer)) hinweise.push("Enthält Hafer. Auch glutenfreien Hafer vertragen nicht alle mit Zöliakie. Frag im Zweifel deinen Arzt.");
+    if (!freierHafer && moeglich.some(istHafer)) hinweise.push(haferHinweis);
     if (moeglich.some(istStaerke)) hinweise.push("Enthält Weizenstärke. Bei einer Weizenallergie ist das Produkt nicht geeignet.");
     // Ein verlesenes "glutenfrei" wie "glute" oder "glüten" ist kein Getreide
-    const istVerlesen = (s) => /^gl[uü]te[a-z]?$/i.test(s.text);
+    const istVerlesen = (s) => /^gl[a-zäöü]t[a-zäöü]{1,2}$/i.test(s.text);
     moeglich = moeglich.filter((s) => !istHafer(s) && !istStaerke(s) && !istVerlesen(s));
   }
   if (moeglich.length) return fund(`Das kann auf Gluten hinweisen: ${kommaListe(moeglich)}.`);
@@ -139,7 +165,8 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   if (angabe) return bestaetigt
     ? antwort("packung", "Du hast die Angabe auf der Packung bestätigt.", "In der gelesenen Liste steht kein Widerspruch dazu.", ...hinweise)
     : antwort("angabe", "Die App hat „glutenfrei“ vor der Zutatenliste gelesen.", ...hinweise);
-  if (!bestaetigt) return antwort("pruefen", "Auf dem Foto wurde kein Gluten gefunden. Texterkennung macht aber Fehler.");
+  if (!bestaetigt) return antwort("pruefen", "Auf dem Foto wurde kein Gluten gefunden. Texterkennung macht aber Fehler.", ...hinweise);
+  if (freierHafer) return antwort("hafer", "Der Hafer ist in der Liste als glutenfrei bezeichnet. Das gilt nur für den Hafer.", "Andere glutenhaltige Zutaten wurden nicht gefunden.", haferHinweis);
   return antwort("keine", "In der fotografierten Zutatenliste steht kein glutenhaltiges Getreide.", "Du hast den gelesenen Text mit der Packung verglichen.");
 }
 
