@@ -44,3 +44,5 @@ mark.moeglich{background:#ffd043;color:#241c00;text-decoration:underline}
 body.mitLeiste{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 #leiste{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--linie)}
 #leiste button{display:block;width:100%;max-width:488px;margin:0 auto}
+textarea{display:block;width:100%;margin-bottom:10px;padding:12px 14px;border:1px solid var(--linie);border-radius:12px;background:transparent;color:inherit;font:inherit}
+#textformular{margin-top:6px}#textformular button{width:100%}

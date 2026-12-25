@@ -29,8 +29,11 @@ function klingtNachGetreide(wort) {
 // Macht den Text lesbar: getrennte Wörter zusammensetzen, Unterstriche und Zeilenumbrüche entfernen.
 function glaette(text) {
   return String(text).normalize("NFC").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[_\u00ad]/g, "")
-    .replace(/([a-zäöüß])\s*[-¬]\s+(?!und\b|oder\b|bzw)([a-zäöüß])/g, "$1$2").replace(/\s+/g, " ").trim();
+    .replace(/([a-zäöüß])[-¬]\s+(?!und\b|oder\b|bzw)([a-zäöüß])/g, "$1$2").replace(/\s+/g, " ").trim();
 }
+
+// Texterkennung setzt manchmal falsche Akzente, zum Beispiel "WÉIZEN". Umlaute und ß bleiben, die Länge auch.
+const ohneAkzente = (text) => text.replace(/[À-ſ]/g, (z) => /[äöüß]/i.test(z) ? z : z.normalize("NFD")[0]);
 
 // Zerlegt den Text in Stücke. art: "gluten", "moeglich" oder "" für normalen Text.
 // ausFoto: auch Wörter markieren, die wie ein falsch gelesenes Getreide aussehen.
@@ -38,7 +41,7 @@ function glaette(text) {
 function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false } = {}) {
   const text = glaette(roh);
   // Harmlose Ausdrücke wie "Buchweizen" durch gleich viele Punkte ersetzen, damit die Stellen stimmen
-  let suche = text;
+  let suche = ausFoto ? ohneAkzente(text) : text;
   // Hafer, der ausdrücklich glutenfrei ist, merken und getrennt behandeln
   const freierHafer = [...suche.matchAll(HAFER_GLUTENFREI)].map((t) => {
     const hafer = t[0].match(/[a-zäöüß-]*ha[fv]er[a-zäöüß]*|oats?|avoine|avena/i);
@@ -95,7 +98,13 @@ function findeAngabeGlutenfrei(roh) {
   const listen = [...text.slice(findeListe(text)).matchAll(/zutat(en)?\b|ingredients/gi)].map((l) => ({ index: l.index + findeListe(text) }));
   return listen.some((l, i) => angabeIn(text.slice(i ? Math.max(0, l.index - 30) : 0, l.index)));
 }
+// "Glutenfreies Vollkorn-Hafermüsli" am Anfang der Packung benennt das ganze Produkt, "glutenfreie Haferflocken" nur eine Zutat.
+const PRODUKTNAME = /\bgluten[\s-]?freie[srn]?\s+(?:[a-zäöüß]+-?\s?){0,2}?[a-zäöüß]*(müsli|granola|porridge|brot|brötchen|toast|riegel|kekse?|cookies?|nudeln|pasta|spaghetti|pizza|kuchen|waffeln?|gebäck|cracker|cerealien|snacks?|backmischung|mehlmischung)\b/gi;
 function angabeIn(davor) {
+  for (const t of davor.matchAll(PRODUKTNAME)) {
+    const vorher = davor.slice(Math.max(0, t.index - 40), t.index).split(/[.!?:;–—|]/).pop();
+    if (!KEINE_ANGABE.test(vorher) && !/\b(unser|viele|mehr|entdeck|für|alle)/i.test(vorher)) return true;
+  }
   for (const t of davor.matchAll(/\bgluten[\s-]?(frei|free)\b/gi)) {
     // Bis zum nächsten Satzzeichen oder Gedankenstrich schauen, höchstens 25 Zeichen weit
     const vorher = davor.slice(Math.max(0, t.index - 25), t.index).split(/[.!?:;–—|]/).pop();
@@ -115,6 +124,18 @@ function findeListe(text) {
   return treffer.length ? treffer[0].index : -1;
 }
 
+// Sucht vor der Liste nach Getreide, etwa im Namen "Weizenmischbrot". "Ohne Weizen" und "frei von Gluten" zählen nicht.
+function findeWarnungDavor(text) {
+  const hinweis = text.match(/glutenhaltig[a-z]*|enthält (?:[a-zäöüß]+ )?gluten\b/i);
+  if (hinweis) return hinweis[0];
+  let vorher = "";
+  for (const s of markiere(text, { ausFoto: true })) {
+    if (s.art === "gluten" && !/gluten/i.test(s.text) && !/(ohne|frei von|kein|keine|keinen|statt|verzichte[nt]? auf)\s*$/i.test(vorher)) return s.text;
+    vorher = s.text;
+  }
+  return null;
+}
+
 // Bewertet den Text von einem Foto. Das Ergebnis ist höchstens blau, nie "glutenfrei" in Grün.
 //   gelesen   { text, woerter } aus foto.js
 //   warnung   Hinweis auf Gluten aus einem vorherigen Barcode-Scan oder null
@@ -123,6 +144,7 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   const ganz = glaette(gelesen.text);
   const anfang = findeListe(ganz);
   const text = anfang < 0 ? ganz : ganz.slice(anfang);
+  const davor = anfang > 0 ? findeWarnungDavor(ganz.slice(0, anfang)) : null;
   const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe });
   const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, stuecke });
   const fund = (...gruende) => ({ ...antwort("unklar", ...gruende), fund: true }); // unklar wegen eines Hinweises auf Gluten
@@ -137,6 +159,8 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   if (sicher.length) return antwort("gluten", `In der Zutatenliste steht: ${kommaListe(sicher)}.`);
   if (warnung) return antwort("unklar", "Auf dem Foto steht kein Gluten, die Datenbank warnt aber.", warnung);
   if (spuren.length) return fund(`Möglicherweise Spuren: ${kommaListe(spuren)}.`);
+
+  if (davor) return fund(`Außerhalb der Zutatenliste steht „${davor}“.`);
 
   // Ist das ganze Produkt als glutenfrei ausgewiesen, gilt das auch für Hafer und Weizenstärke darin.
   const hinweise = [];

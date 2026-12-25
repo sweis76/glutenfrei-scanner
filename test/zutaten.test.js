@@ -45,3 +45,15 @@ p('gemischter hafer','Müsli Zutaten: Hafermehl glutenfrei, Haferkleie, Salz.','
 p('rezept','Glutenfreie Törtchen Zutaten für 6 Stück: 60 g Kokosöl, 200 g Weizenmehl. Zubereitung: Restliche Teigzutaten vermengen, die weiteren Zutaten unterrühren','unklar');
 t('rezept: meldung',()=>a.match(bewerteFotos([g('Zutaten für 6 Stück: 60 g Kokosöl. Zubereitung: rühren')]).gruende[0],/Rezept/));
 p('rezept neben echter liste','Zutaten für 6 Stück: 60 g Kokosöl. Zutaten: Mais, Weizenmehl','gluten');
+const KOELLN='Produktinformationen\nGlutenfreies Vollkorn-Hafermüsli mit 10% Schokoladen- und 10% Vollmilchschokoladenblättchen\nsowie 3 % Haselnusskrokant\nZUTATEN: Vollkorn-Haferflocken glutenfrei (66%), Zucker, Kakaomasse^, Maisgrieß, Vollmilchpulver, Kakaobutter^, Quinoamehl, Reismehl, gehackte Haselnusskerne, Kakaopulver^, Süßmolkenpulver, Karamellsirup, Invertzuckersirup, Speisesalz, Emulgator Lecithine. ^ Rainforest Alliance-zertifiziert Selbstverständlich verwenden wir Glutenfreie Köllnflocken zart.\nKann Mandeln, Cashewkerne, Pekannüsse und Erdnuss enthalten.';
+p('koelln',KOELLN,'packung');
+t('koelln: haferhinweis',()=>a.match(bewerteFotos([g(KOELLN)]).gruende.join(),/Hafer/));
+p('koelln mit weizen',KOELLN.replace('Zucker','Weizenmehl'),'unklar');
+p('koelln mit spuren',KOELLN.replace('Mandeln','Weizen'),'unklar');
+p('strich ist keine trennung','Mit Füllung\n- glutenfrei -\nZutaten: Mais, Zucker, Salz','packung');
+p('falscher akzent','Zutaten: Mais, Zucker, WÉIZENMEHL, Salz','gluten');
+p('getreide im namen','Weizenmischbrot Zutaten: Mais, Zucker, Salz','unklar');
+p('ohne weizen im namen','Brot ohne Weizen Zutaten: Mais, Zucker, Salz','keine');
+p('glutenhaltig davor','glutenhaltig/contient du gluten Zutaten: Wasser, Zucker, Salz','unklar');
+for(const s of ['Entdecke unsere glutenfreien Müslis','Auch als glutenfreies Müsli','Rezept für glutenfreies Brot','Mit glutenfreien Haferflocken'])
+  t('keine angabe: '+s,()=>a.equal(findeAngabeGlutenfrei(s+' Zutaten: Mais, Salz'),false));

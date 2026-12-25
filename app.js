@@ -145,9 +145,9 @@ let warnung = null; // Hinweis auf Gluten aus dem letzten Barcode-Scan, zählt a
 
 // Zeigt ein Ergebnis an.
 //   produkt, nummer  nach einem Barcode-Scan
-//   liste            Text der Zutatenliste, wenn er von einem Foto stammt
+//   liste, herkunft  gelesener oder eingefügter Text der Zutatenliste und woher er kommt
 //   ja, nein         was die Knöpfe einer Rückfrage tun
-function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, ja, nein }) {
+function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, ja, nein }) {
   const [zeichen, titel, rat] = TEXTE[ergebnis];
   zeigeStart("");
   el("scanner").hidden = true;
@@ -161,7 +161,7 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, ja, nein })
   // textContent zeigt fremde Daten immer als reinen Text an, nie als Programmcode.
   const marke = Array.isArray(produkt?.brands) ? produkt.brands.join(", ") : produkt?.brands;
   const name = [produkt?.product_name_de || produkt?.product_name, marke, produkt?.quantity].filter(Boolean).join(", ");
-  el("produkt").textContent = name || (nummer ? `Barcode ${nummer}` : "Foto der Zutatenliste");
+  el("produkt").textContent = name || (nummer ? `Barcode ${nummer}` : herkunft?.includes("Foto") ? "Foto der Zutatenliste" : "Eingefügter Text");
   el("gruende").replaceChildren(...gruende.map((grund) => {
     const punkt = document.createElement("li");
     punkt.textContent = grund;
@@ -171,7 +171,7 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, ja, nein })
   el("stand").textContent = zeit ? `Barcode ${nummer}. Eintrag zuletzt geändert am ${new Date(zeit * 1000).toLocaleDateString("de-DE")}.` : "";
   el("quelle").href = nummer ? `https://world.openfoodfacts.org/product/${nummer}` : "";
   el("quelle").hidden = !produkt;
-  zeigeListe(ergebnis, liste, produkt, stuecke);
+  zeigeListe(ergebnis, liste, produkt, stuecke, herkunft);
   el("rueckfrage").hidden = !ja;
   el("ja").onclick = ja;
   el("nein").onclick = nein;
@@ -182,7 +182,7 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, ja, nein })
   scrollTo(0, 0);
 }
 
-function zeigeListe(ergebnis, fotoText, produkt, stuecke) {
+function zeigeListe(ergebnis, fotoText, produkt, stuecke, herkunft) {
   const text = fotoText || ["ingredients_text_de", "ingredients_text", "ingredients_text_en", "ingredients_text_fr"]
     .map((feld) => String(produkt?.[feld] ?? "").trim()).find(Boolean);
   el("listenteil").hidden = !text;
@@ -201,7 +201,7 @@ function zeigeListe(ergebnis, fotoText, produkt, stuecke) {
   el("legendeGluten").hidden = !hat("gluten");
   el("legendeMoeglich").hidden = !hat("moeglich");
   el("legende").hidden = !hat("gluten") && !hat("moeglich");
-  el("herkunft").textContent = fotoText ? "Automatisch vom Foto gelesen, kann Fehler enthalten." : "Aus der Datenbank Open Food Facts.";
+  el("herkunft").textContent = fotoText ? herkunft : "Aus der Datenbank Open Food Facts.";
 }
 
 function zeigeProdukt(ausgang, nummer) {
@@ -229,17 +229,31 @@ async function pruefeListenfoto(datei) {
     return;
   }
   if (meiner !== durchgang) return;
-  const zeigeFoto = (optionen) => {
+  bewerteGelesenes(gelesen, gelesen.ersatz ? "Mit der Ersatz-Texterkennung vom Foto gelesen, kann Fehler enthalten." : "Automatisch vom Foto gelesen, kann Fehler enthalten.");
+}
+
+// Prüft Text, den der Nutzer eingefügt hat, zum Beispiel aus der Texterkennung des iPhones.
+function pruefeText(eingabe) {
+  durchgang++;
+  stoppeKamera();
+  const text = /zutat(en)?\b|ingredients/i.test(eingabe) ? eingabe : "Zutaten: " + eingabe;
+  bewerteGelesenes([{ text, woerter: text.split(/\s+/).map((wort) => ({ text: wort, sicher: 100 })) }], "Aus deinem eingefügten Text.");
+}
+
+function bewerteGelesenes(gelesen, herkunft) {
+  const vomFoto = herkunft.includes("Foto");
+  const zeigeGelesenes = (optionen) => {
     const ausgang = bewerteFotos(gelesen, { warnung, ...optionen });
-    const falschGelesen = () => zeige({ ...ausgang, ergebnis: "unklar", gruende: ["Der gelesene Text stimmt nicht mit der Packung überein.", "Fotografiere die Liste noch einmal, mit mehr Licht und geradem Blick."] });
+    if (!vomFoto) ausgang.gruende = ausgang.gruende.map((g) => g.replace("Auf dem Foto", "Im Text").replace("fotografierten ", "").replace("Fotografiere sie ganz", "Kopiere sie ganz"));
+    const falschGelesen = () => zeige({ ...ausgang, herkunft, ergebnis: "unklar", gruende: ["Der gelesene Text stimmt nicht mit der Packung überein.", vomFoto ? "Fotografiere die Liste noch einmal, mit mehr Licht und geradem Blick." : "Kopiere die Liste noch einmal vollständig."] });
     zeige({
-      ...ausgang,
-      ja: ["pruefen", "angabe"].includes(ausgang.ergebnis) ? () => zeigeFoto({ ...optionen, bestaetigt: true }) : null,
+      ...ausgang, herkunft,
+      ja: ["pruefen", "angabe"].includes(ausgang.ergebnis) ? () => zeigeGelesenes({ ...optionen, bestaetigt: true }) : null,
       // Bei "Nein" zur Angabe "glutenfrei" zählt nur noch die Zutatenliste
-      nein: ausgang.ergebnis === "angabe" ? () => zeigeFoto({ angabeGilt: false }) : falschGelesen,
+      nein: ausgang.ergebnis === "angabe" ? () => zeigeGelesenes({ angabeGilt: false }) : falschGelesen,
     });
   };
-  zeigeFoto({});
+  zeigeGelesenes({});
 }
 
 async function pruefeBarcodefoto(datei) {
@@ -260,8 +274,9 @@ el("stopp").addEventListener("click", () => { durchgang++; stoppeKamera(); melde
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && kamera) { durchgang++; stoppeKamera(); melde("Kamera wurde ausgeschaltet."); }
 });
-el("listenfoto").addEventListener("click", () => { warnung = null; el("listendatei").click(); });
-el("listenfoto2").addEventListener("click", () => el("listendatei").click());
+// Die Texterkennung schon laden, während der Nutzer fotografiert
+el("listenfoto").addEventListener("click", () => { warnung = null; starteLeser(); el("listendatei").click(); });
+el("listenfoto2").addEventListener("click", () => { starteLeser(); el("listendatei").click(); });
 el("barcodefoto").addEventListener("click", () => el("barcodedatei").click());
 for (const [id, pruefung] of [["listendatei", pruefeListenfoto], ["barcodedatei", pruefeBarcodefoto]]) {
   el(id).addEventListener("change", () => {
@@ -281,4 +296,13 @@ el("formular").addEventListener("submit", (ereignis) => {
   el("nummer").blur();
   el("nummer").value = "";
   pruefe(nummer);
+});
+el("textformular").addEventListener("submit", (ereignis) => {
+  ereignis.preventDefault();
+  const text = el("listentext").value.trim();
+  if (!text) return el("listentext").focus();
+  el("listentext").blur();
+  el("listentext").value = "";
+  warnung = null;
+  pruefeText(text);
 });

@@ -8,9 +8,10 @@ Kleine Web-App: Barcode scannen, Produkt bei Open Food Facts nachschlagen, Ergeb
 | `style.css` | Aussehen: Farben, Abstände, Schrift |
 | `regeln.js` | Entscheidet zwischen „laut Angaben glutenfrei“, „keine glutenhaltigen Zutaten gefunden“, „enthält Gluten“ und „unklar“ |
 | `zutaten.js` | Markiert glutenhaltige Stoffe und bewertet Fotos von Zutatenlisten |
-| `foto.js` | Texterkennung auf dem Gerät |
+| `foto.js` | Bereitet Fotos vor und startet die Texterkennung auf dem Gerät |
+| `textleser.js` | Texterkennung: findet Zeilen, liest sie und ordnet sie zu Blöcken |
 | `app.js` | Ablauf: Kamera, Abfrage, Anzeige |
-| `lib/` | Fertige Barcode-Erkennung (zxing-wasm 3.1.9, MIT-Lizenz) und Texterkennung (Tesseract.js 7.0.0 mit deutschen Sprachdaten, Apache-Lizenz 2.0) |
+| `lib/` | Fertige Barcode-Erkennung (zxing-wasm 3.1.9, MIT-Lizenz) , Texterkennung (`lib/leser`: PP-OCRv6 mit ONNX Runtime) und Ersatz für ältere Geräte (`lib/texterkennung`: Tesseract.js 7.0.0) |
 
 Die Seite braucht nur einen Webserver mit HTTPS. Ohne HTTPS gibt das iPhone die Kamera nicht frei.
 Ein Doppelklick auf `index.html` reicht deshalb nicht.

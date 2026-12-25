@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>Luna’s Glutenfrei Scanner</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header><h1>Luna’s Glutenfrei Scanner</h1></header>
@@ -31,6 +31,15 @@
           <input id="nummer" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="z. B. 13 Ziffern">
           <button type="submit">Prüfen</button>
         </div>
+      </form>
+    </details>
+    <details id="texteingabe">
+      <summary>Text der Zutatenliste einfügen</summary>
+      <form id="textformular">
+        <p>Klappt es mit dem Fotoknopf nicht? Öffne dein Foto in der Fotos-App, halte den Finger auf den Text, tippe auf „Kopieren“ und füge ihn hier ein. Kopiere alles mit, auch „glutenfrei“ und den Hinweis auf Spuren.</p>
+        <label for="listentext">Text von der Packung</label>
+        <textarea id="listentext" rows="5" maxlength="6000" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Zutaten: …"></textarea>
+        <button type="submit">Text prüfen</button>
       </form>
     </details>
   </section>
@@ -63,15 +72,15 @@
   <p><strong>Die Packung gilt, nicht die App.</strong> Die Daten pflegen Freiwillige, und die Texterkennung macht Fehler. Beides kann falsch oder veraltet sein. Prüfe bei Zöliakie immer die Packung.</p>
   <details>
     <summary>Datenschutz und Datenquelle</summary>
-    <p>Kamerabilder und Fotos bleiben auf deinem Gerät, auch die Texterkennung läuft dort. Die App speichert keine Scans, setzt keine Cookies und braucht kein Konto.</p>
+    <p>Kamerabilder, Fotos und eingefügter Text bleiben auf deinem Gerät, auch die Texterkennung läuft dort. Die App speichert keine Scans, setzt keine Cookies und braucht kein Konto.</p>
     <p>Für die Abfrage schickt dein Browser die Barcodenummer direkt an Open Food Facts in Frankreich. Dabei wird wie bei jeder Webseite auch deine IP-Adresse übertragen. Diese Seite liegt bei GitHub Pages. GitHub speichert die IP-Adressen der Besucher aus Sicherheitsgründen, auch in den USA. Mehr dazu in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">Datenschutzerklärung von GitHub</a>.</p>
-    <p>Produktdaten: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Barcode-Erkennung: zxing-wasm (MIT-Lizenz). Texterkennung: Tesseract.js (Apache-Lizenz 2.0).</p>
+    <p>Produktdaten: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a>, Lizenz <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>. Barcode-Erkennung: zxing-wasm (MIT-Lizenz). Texterkennung: PP-OCRv6 und Tesseract.js (Apache-Lizenz 2.0), ONNX Runtime (MIT-Lizenz).</p>
   </details>
 </footer>
 <script src="lib/zxing_reader.js"></script>
-<script src="regeln.js?v=7"></script>
-<script src="zutaten.js?v=7"></script>
-<script src="foto.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="regeln.js?v=8"></script>
+<script src="zutaten.js?v=8"></script>
+<script src="foto.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

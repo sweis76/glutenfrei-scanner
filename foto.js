@@ -1,5 +1,63 @@
 // Liest Text von einem Foto. Alles läuft auf dem Gerät, das Foto wird nirgends hochgeladen.
-// Die Texterkennung (Tesseract) liegt im Ordner lib/texterkennung und wird erst bei Bedarf geladen.
+// Hauptweg: textleser.js (PP-OCRv6). Startet er auf einem Gerät nicht, springt die ältere Texterkennung ein
+// (Tesseract, Ordner lib/texterkennung). Beide werden erst bei Bedarf geladen.
+let leserProzess = null;
+
+function starteLeser() {
+  leserProzess ??= new Promise((fertig, fehler) => {
+    const prozess = new Worker("textleser.js?v=8", { type: "module" });
+    const aus = (grund) => { prozess.terminate(); leserProzess = null; fehler(new Error(grund)); };
+    prozess.onerror = (e) => aus(e.message || "Texterkennung nicht gestartet");
+    prozess.onmessage = ({ data }) => data.bereit ? fertig(prozess) : aus(data.fehler);
+  });
+  leserProzess.catch(() => {});
+  return leserProzess;
+}
+
+function beendeLeser() {
+  leserProzess?.then((prozess) => prozess.terminate(), () => {});
+  leserProzess = null;
+}
+
+const bildpunkte = (flaeche) => ({
+  daten: flaeche.getContext("2d").getImageData(0, 0, flaeche.width, flaeche.height).data, breite: flaeche.width, hoehe: flaeche.height,
+});
+
+// Das Modell braucht zwei Größen: klein zum Finden der Zeilen, groß zum Lesen.
+async function leseMitNeuemLeser(datei) {
+  const prozess = await mitZeitgrenze(starteLeser(), 90);
+  const grossesBild = await fotoZuFlaeche(datei, 2400);
+  const faktor = Math.min(1, 1280 / Math.max(grossesBild.width, grossesBild.height));
+  const klein = document.createElement("canvas");
+  klein.width = Math.max(32, Math.round((grossesBild.width * faktor) / 32) * 32);
+  klein.height = Math.max(32, Math.round((grossesBild.height * faktor) / 32) * 32);
+  const stift = klein.getContext("2d", { willReadFrequently: true });
+  stift.imageSmoothingQuality = "high";
+  stift.drawImage(grossesBild, 0, 0, klein.width, klein.height);
+  const auftrag = { gross: bildpunkte(grossesBild), klein: bildpunkte(klein) };
+  grossesBild.width = klein.width = 0; // Speicher freigeben, das iPhone hat für Bilder nur wenig
+  return mitZeitgrenze(new Promise((fertig, fehler) => {
+    prozess.onerror = (e) => fehler(new Error(e.message || "Texterkennung abgebrochen"));
+    prozess.onmessage = ({ data }) => data.ergebnis ? fertig(data.ergebnis) : fehler(new Error(data.fehler));
+    prozess.postMessage(auftrag, [auftrag.gross.daten.buffer, auftrag.klein.daten.buffer]);
+  }), 60);
+}
+
+// Gibt eine Liste von { text, woerter } zurück, sicher ist die Lesesicherheit von 0 bis 100.
+async function leseText(datei) {
+  try {
+    return [await leseMitNeuemLeser(datei)];
+  } catch (fehler) {
+    console.warn("Ersatz-Texterkennung:", fehler.message);
+    beendeLeser();
+    const gelesen = await leseTextErsatz(datei);
+    gelesen.ersatz = true;
+    return gelesen;
+  }
+}
+
+// --- Ersatz: Tesseract ---
+
 let textleser = null;
 
 function ladeTextleser() {
@@ -84,8 +142,7 @@ async function beendeTextleser() {
 }
 
 // Liest das Foto zweimal auf verschiedene Weise. Das findet Wörter, die ein Durchgang übersieht.
-// Gibt eine Liste von { text, woerter } zurück, sicher ist die Lesesicherheit von 0 bis 100.
-async function leseText(datei) {
+async function leseTextErsatz(datei) {
   const leser = await mitZeitgrenze(ladeTextleser(), 60);
   let erster = null;
   try {
