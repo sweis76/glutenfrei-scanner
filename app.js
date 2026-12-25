@@ -135,6 +135,8 @@ const TEXTE = {
   keine: ["i", "Keine glutenhaltigen Zutaten gefunden", "Nicht als glutenfrei bestätigt. Spuren sind möglich, bitte Packung prüfen."],
   frage: ["?", "Ist es dieses Produkt?", "Vergleiche Name und Marke mit der Packung."],
   pruefen: ["?", "Stimmt die Liste?", "Vergleiche den Text unten mit der Packung. Ist er richtig und vollständig, auch beim Hinweis auf Spuren?"],
+  angabe: ["?", "Steht „glutenfrei“ auf der Packung?", "Schau nach. Gilt die Angabe für dieses Produkt, und passt der Text unten zur Packung?"],
+  packung: ["i", "Auf der Packung steht „glutenfrei“", "Die App hat nur den Text gelesen. Es gilt, was auf der Packung steht."],
   unklar: ["?", "Unklar", "Bitte Packung prüfen."],
   fehler: ["!", "Keine Antwort", "Es gibt noch kein Ergebnis."],
 };
@@ -144,7 +146,7 @@ let warnung = null; // Hinweis auf Gluten aus dem letzten Barcode-Scan, zählt a
 //   produkt, nummer  nach einem Barcode-Scan
 //   liste            Text der Zutatenliste, wenn er von einem Foto stammt
 //   ja, nein         was die Knöpfe einer Rückfrage tun
-function zeige({ ergebnis, gruende, produkt, nummer, liste, ja, nein }) {
+function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, ja, nein }) {
   const [zeichen, titel, rat] = TEXTE[ergebnis];
   zeigeStart("");
   el("scanner").hidden = true;
@@ -168,23 +170,23 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, ja, nein }) {
   el("stand").textContent = zeit ? `Barcode ${nummer}. Eintrag zuletzt geändert am ${new Date(zeit * 1000).toLocaleDateString("de-DE")}.` : "";
   el("quelle").href = nummer ? `https://world.openfoodfacts.org/product/${nummer}` : "";
   el("quelle").hidden = !produkt;
-  zeigeListe(ergebnis, liste, produkt);
+  zeigeListe(ergebnis, liste, produkt, stuecke);
   el("rueckfrage").hidden = !ja;
   el("ja").onclick = ja;
   el("nein").onclick = nein;
-  el("listenfoto2").hidden = ergebnis === "gluten" || ergebnis === "glutenfrei" || Boolean(ja);
+  el("listenfoto2").hidden = ["gluten", "glutenfrei", "packung"].includes(ergebnis) || Boolean(ja);
   el("listenfoto2").textContent = liste ? "Zutatenliste neu fotografieren" : "Zutatenliste fotografieren";
   el("ergebnis").hidden = false;
   el("ergebnis").focus({ preventScroll: true });
   scrollTo(0, 0);
 }
 
-function zeigeListe(ergebnis, fotoText, produkt) {
+function zeigeListe(ergebnis, fotoText, produkt, stuecke) {
   const text = fotoText || ["ingredients_text_de", "ingredients_text", "ingredients_text_en", "ingredients_text_fr"]
     .map((feld) => String(produkt?.[feld] ?? "").trim()).find(Boolean);
   el("listenteil").hidden = !text;
   if (!text) return;
-  let stuecke = markiere(text, { ausFoto: Boolean(fotoText) });
+  stuecke ??= markiere(text);
   // Bei "glutenfrei" hat die Prüfung alle Zweifel ausgeräumt, zum Beispiel bei "Mehl" aus Reis.
   if (ergebnis === "glutenfrei") stuecke = stuecke.map((s) => ({ ...s, art: "" }));
   el("liste").replaceChildren(...stuecke.map((stueck) => {
@@ -226,15 +228,17 @@ async function pruefeListenfoto(datei) {
     return;
   }
   if (meiner !== durchgang) return;
-  const zeigeFoto = (bestaetigt) => {
-    const ausgang = bewerteFotos(gelesen, warnung, bestaetigt);
+  const zeigeFoto = (optionen) => {
+    const ausgang = bewerteFotos(gelesen, { warnung, ...optionen });
+    const falschGelesen = () => zeige({ ...ausgang, ergebnis: "unklar", gruende: ["Der gelesene Text stimmt nicht mit der Packung überein.", "Fotografiere die Liste noch einmal, mit mehr Licht und geradem Blick."] });
     zeige({
       ...ausgang,
-      ja: ausgang.ergebnis === "pruefen" ? () => zeigeFoto(true) : null,
-      nein: () => zeige({ ...ausgang, ergebnis: "unklar", gruende: ["Der gelesene Text stimmt nicht mit der Packung überein.", "Fotografiere die Liste noch einmal, mit mehr Licht und geradem Blick."] }),
+      ja: ["pruefen", "angabe"].includes(ausgang.ergebnis) ? () => zeigeFoto({ ...optionen, bestaetigt: true }) : null,
+      // Bei "Nein" zur Angabe "glutenfrei" zählt nur noch die Zutatenliste
+      nein: ausgang.ergebnis === "angabe" ? () => zeigeFoto({ angabeGilt: false }) : falschGelesen,
     });
   };
-  zeigeFoto(false);
+  zeigeFoto({});
 }
 
 async function pruefeBarcodefoto(datei) {

@@ -72,16 +72,42 @@ async function erkenne(leser, flaeche, aufteilung) {
   return { text: data.text, woerter };
 }
 
+const mitZeitgrenze = (arbeit, sekunden) => Promise.race([
+  arbeit, new Promise((_, fehler) => setTimeout(() => fehler(new Error("Zeit abgelaufen")), sekunden * 1000)),
+]);
+
+// Bricht eine Texterkennung ab, die zu lange dauert. Beim nächsten Foto startet sie neu.
+async function beendeTextleser() {
+  const alter = textleser;
+  textleser = null;
+  await (await alter?.catch(() => null))?.terminate();
+}
+
 // Liest das Foto zweimal auf verschiedene Weise. Das findet Wörter, die ein Durchgang übersieht.
 // Gibt eine Liste von { text, woerter } zurück, sicher ist die Lesesicherheit von 0 bis 100.
 async function leseText(datei) {
-  const leser = await ladeTextleser();
-  for (const drehung of [0, 90, 270, 180]) {
-    const flaeche = await fotoZuFlaeche(datei, 2400, drehung);
-    const erster = await erkenne(leser, flaeche, "3");       // Seite automatisch aufteilen
-    const zweiter = await erkenne(leser, gleicheLichtAus(flaeche), "6"); // als ein Textblock, ohne Schatten
-    const beide = [erster, zweiter];
-    // Liegt die Schrift quer, ist kaum etwas lesbar. Dann das Foto drehen und neu versuchen.
-    if (drehung === 180 || beide.some((g) => zaehleBekannte(g.text) >= 3)) return beide;
+  const leser = await mitZeitgrenze(ladeTextleser(), 60);
+  let erster = null;
+  try {
+    let drehung = 0;
+    erster = await mitZeitgrenze(fotoZuFlaeche(datei, 2400).then((f) => erkenne(leser, f, "3")), 25);
+    if (zaehleBekannte(erster.text) < 3) {
+      // Kaum lesbar: Vielleicht liegt die Schrift quer oder kopf. Mit kleinem Bild schnell ausprobieren.
+      let meiste = 2;
+      for (const versuch of [90, 270, 180]) {
+        const probe = await mitZeitgrenze(fotoZuFlaeche(datei, 1600, versuch).then((f) => erkenne(leser, f, "3")), 10);
+        const anzahl = zaehleBekannte(probe.text);
+        if (anzahl > meiste) { meiste = anzahl; drehung = versuch; erster = probe; }
+      }
+      if (drehung) erster = await mitZeitgrenze(fotoZuFlaeche(datei, 2400, drehung).then((f) => erkenne(leser, f, "3")), 25);
+    }
+    // Zweiter Durchgang als ein Textblock und ohne Schatten. War bisher nichts lesbar, nur kurz versuchen.
+    const lesbar = zaehleBekannte(erster.text) >= 3;
+    const flaeche = gleicheLichtAus(await fotoZuFlaeche(datei, lesbar ? 2200 : 1800, drehung));
+    return [erster, await mitZeitgrenze(erkenne(leser, flaeche, "6"), lesbar ? 20 : 5)];
+  } catch (fehler) {
+    await beendeTextleser();
+    if (erster) return [erster];
+    throw fehler;
   }
 }

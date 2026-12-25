@@ -1,4 +1,4 @@
-const t=require('node:test'),a=require('node:assert');const {markiere,bewerteFoto,bewerteFotos}=require('../zutaten.js');
+const t=require('node:test'),a=require('node:assert');const {markiere,bewerteFoto,bewerteFotos,findeAngabeGlutenfrei}=require('../zutaten.js');
 const g=(text,sicher=90)=>({text,woerter:text.split(/\s+/).map(w=>({text:w,sicher}))});
 const f=(name,text,soll,...x)=>t(name,()=>a.equal(bewerteFoto(g(text),...x).ergebnis,soll));
 const m=(name,text,soll,o)=>t(name,()=>a.equal(markiere(text,o).filter(s=>s.art).map(s=>s.art[0]+':'+s.text).join('|'),soll));
@@ -6,11 +6,35 @@ f('weizen','Zutaten: Zucker, Weizenmehl, Salz','gluten');f('getrennt','Zutaten: 
 f('spuren','Zutaten: Tomaten, Salz. Kann Spuren von Gluten enthalten.','unklar');f('hafer','Zutaten: Hafer, Salz','unklar');
 f('lesefehler','Zutaten: Zucker, Weizcnmehl, Salz','unklar');f('staerke','Zutaten: Weizenstärke, Salz','unklar');
 f('widerspruch','Glutenfrei. Zutaten: Weizenmehl','unklar');f('sauber','Zutaten: Tomaten, Salz, Zucker','pruefen');
-f('bestaetigt','Zutaten: Tomaten, Salz, Zucker','keine',null,true);f('nie gruen','Glutenfrei! Zutaten: Tomaten, Salz','keine',null,true);
-f('ohne anfang','Tomaten, Salz, Zucker','unklar');f('warnung bleibt','Zutaten: Tomaten, Salz','unklar','Spuren',true);f('leer','','unklar');
+f('bestaetigt','Zutaten: Tomaten, Salz, Zucker','keine',{bestaetigt:true});
+f('ohne anfang','Tomaten, Salz, Zucker','unklar');f('warnung bleibt','Zutaten: Tomaten, Salz','unklar',{warnung:'Spuren',bestaetigt:true});f('leer','','unklar');
 f('buchweizen','Zutaten: Buchweizenmehl, Wasser, Salz','pruefen');f('hergestellt','Zutaten: Milch, Salz. Hergestellt in Bayern','pruefen');
 t('unsicher gelesen',()=>a.equal(bewerteFoto(g('Zutaten: Tomaten, Salz',30)).ergebnis,'unklar'));
-t('ein durchgang findet gluten',()=>a.equal(bewerteFotos([g('Zutaten: Tomaten, Salz'),g('x Gerstenmalz')],null,true).ergebnis,'gluten'));
-t('ein durchgang findet verdacht',()=>a.equal(bewerteFotos([g('Zutaten: Tomaten, Salz'),g('Hafer',10)],null,true).ergebnis,'unklar'));
+t('ein durchgang findet gluten',()=>a.equal(bewerteFotos([g('Zutaten: Tomaten, Salz'),g('x Gerstenmalz')],{bestaetigt:true}).ergebnis,'gluten'));
+t('ein durchgang findet verdacht',()=>a.equal(bewerteFotos([g('Zutaten: Tomaten, Salz'),g('Hafer',10)],{bestaetigt:true}).ergebnis,'unklar'));
 m('markierung','Wei- zenmehl, Buchweizen, Hafer. Kann Spuren von Weizen enthalten. Roggen','g:Weizenmehl|m:Hafer|m:Weizen|g:Roggen');
 m('dunkel','dunkle Schokolade, geröstet','',{ausFoto:true});
+
+// Angabe "glutenfrei" auf der Packung
+const p=(name,text,soll,o={bestaetigt:true})=>t('packung: '+name,()=>a.equal(bewerteFotos([g(text)],o).ergebnis,soll));
+const L='Zutaten: Maismehl, Zucker, Salz.';
+p('angabe','Cerealien mit Füllung — glutenfrei — '+L,'packung');p('erst fragen','Riegel glutenfrei '+L,'angabe',{});
+p('verneint vom nutzer','Riegel glutenfrei Zutaten: Mais, Zucker, Salz.','pruefen',{angabeGilt:false});
+p('hafer','Müsli — glutenfrei — Zutaten: Hafermehl glutenfrei, Zucker, Salz.','packung');
+t('packung: haferhinweis',()=>a.match(bewerteFotos([g('Müsli — glutenfrei — Zutaten: Hafermehl, Zucker, Salz.')],{bestaetigt:true}).gruende.join(),/Hafer/));
+p('nur hafer glutenfrei','Müsli Zutaten: Hafermehl glutenfrei, Zucker, Salz.','unklar');
+p('weizenmehl schlaegt angabe','Riegel glutenfrei '+L+' Weizenmehl','unklar');
+p('spuren schlagen angabe','Riegel glutenfrei '+L+' Kann Spuren von Weizen enthalten.','unklar');
+p('spuren englisch','Riegel glutenfrei '+L+' May contain traces of wheat.','unklar');
+p('gerstenmalz','Riegel glutenfrei Zutaten: Mais, Gerstenmalzextrakt, Salz','unklar');
+p('malz','Riegel glutenfrei Zutaten: Mais, Malzextrakt, Salz','unklar');
+p('lesefehler bleibt','Riegel glutenfrei Zutaten: Mais, Weizcnmehl, Salz','unklar');
+p('datenbank warnt','Riegel glutenfrei '+L,'unklar',{bestaetigt:true,warnung:'Spuren'});
+for(const s of ['Nicht glutenfrei.','Dieses Produkt ist nicht glutenfrei','Auch glutenfrei erhältlich','Glutenfrei backen leicht gemacht','Glutenfreie Rezepte im Netz','Mit glutenfreiem Hafer','Hafer glutenfrei','Glutenfrei seit 1967','Glutenfrei leben mit uns','Garantiert frei von Gluten','Unsere glutenfreien Produkte','Glutenfrei?','not gluten free','Kein glutenfrei'])
+  t('keine angabe: '+s,()=>a.equal(findeAngabeGlutenfrei(s+' Zutaten: Mais, Salz'),false));
+m('werbung','Frei von Gluten. Ohne Weizen. Wir verzichten immer auf Gluten. Mit Dinkel','g:Dinkel');
+t('nicht garantiert',()=>a.equal(markiere('Wir können nicht garantieren, dass es frei von Gluten ist').some(s=>s.art),true));
+p('mit englischer liste','Bits — glutenfrei — Zutaten: Maismehl, Hafermehl glutenfrei, Zucker, Salz. Hinweis: Glutenfreier Hafer. GB: Crispy breakfast cereals — gluten free — Ingredients: Cereal squares, corn flour, oat flour gluten fres, sugar, plant extract, carrot concentrate, natural flavour','packung');
+p('gluten im englischen teil','Bits — glutenfrei — Zutaten: Maismehl, Zucker, Salz. Ingredients: wheat flour, sugar','unklar');
+p('angabe nur englisch','Bits Zutaten: Maismehl, Zucker, Salz. GB: Crispy cereals — gluten free — Ingredients: corn flour, sugar','packung');
+p('hafer vor englischer liste','Bits Zutaten: Hafermehl, Zucker, Salz mit oats gluten free. Ingredients: oat flour, sugar','unklar');

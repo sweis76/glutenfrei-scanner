@@ -28,8 +28,13 @@ const GLUTEN_GRUPPEN = new Set([
 const HARMLOS = [
   /gluten[\s-]?frei\w*[\s-]+hafer[\wäöüß]*/gi,
   /gluten[\s-]?free[\s-]+oats?\b/gi,
-  /gluten[\s-]?frei\w*/gi, /gluten[\s-]?free/gi, /sans[\s-]gluten/gi, /senza[\s-]glutine/gi,
+  /gluten[\s-]?frei\w*/gi, /gluten[\s-]?free/gi,
+  /gluten[\s-]?fr[a-z|]{1,2}\b/gi, // auch falsch gelesen, zum Beispiel "gluten fres"
+  /sans[\s-]gluten/gi, /senza[\s-]glutine/gi,
   /sin[\s-]gluten/gi, /no-gluten/gi,
+  // Werbesätze wie "garantiert frei von Gluten" oder "ohne Weizen", aber nicht "kann nicht frei von Gluten sein"
+  /(?<!\b(nicht|kann|können|not|cannot)\b[^.]{0,60})\b(frei von|ohne|free from|free of|without)\s+(gluten|weizen|wheat)\b(?!-)/gi,
+  /(?<!\bnicht\b[^.]{0,40})\bverzichte[nt]?\b[^.]{0,25}\bauf gluten\b/gi,
   /buchweizen[a-zäöüß]*/gi, /buckwheat/gi, /bl[eé][\s-]noir/gi,
   /malto[\s-]?dextrin\w*/gi, /maltit\w*/gi, /maltose/gi,
 ];
