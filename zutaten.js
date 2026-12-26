@@ -4,11 +4,16 @@ if (typeof require !== "undefined") Object.assign(globalThis, require("./regeln.
 
 // Diese Wörter bedeuten sicher Gluten. Weizenstärke kann glutenfrei verarbeitet sein, sie zählt als "möglich".
 const SICHER = /we[il1|]zen(?!st[äa]rke)|roggen|gerste|dinkel|gr[uü]nkern|\bemmer\b|einkorn|kamut|khorasan|triticale|seitan|bulgur|couscous|\bwheat(?! starch)|barley|\brye\b|\bspelt|froment|\bbl[eé]\b|\borge\b|seigle|[eé]peautre|frumento|\btrigo\b|tarwe|gluten/gi;
+const SICHER_WORT = new RegExp(SICHER.source + "|malz", "i");
 const SPUREN = /\b(kann|können|könnte)\b[^.]{0,80}?(spuren|enthalten)|\bspuren\b|\btraces?\b|\bmay contain\b|\bpeut contenir\b/i;
 
 // Lesefehler: Wörter, die einem Getreide bis auf einen Buchstaben gleichen, zum Beispiel "Weizcn".
 const GETREIDE = ["weizen", "roggen", "gerste", "dinkel", "gluten", "hafer"];
 const VERWECHSELBAR = /dunkel|dunkle|geröst|gerüst|hefer|magerst|hergest|herstell|gestell|hydrogen|geist|r[eé]frig/i;
+// "Weiße Bohnen", "Weißenfels" und "Weißenstephan" sind kein verlesener Weizen, "Weißenmehl" schon.
+const WEISS = /^wei(ß|ss|b)e([rsm]?$|n(?!m|gl|k|st[aä]r|eiw|prot|vol|flo|gri))/i;
+// Mitten im Wort zählt die Ähnlichkeit nur hinter solchen Silben ("Vollkornwcizen"), nicht in "Nordenhamer" oder "vorheizen".
+const GETREIDE_DAVOR = /(k[o0]r?[rnm]n?|voll?|hart|weich|bio|m[ai][ls][zc]h?|quell|w[ea][il1]z[ec]n|rogg[ec]n|gerst[ec]n|dink[ec]l|haf[ec]r|und|aus|mit|von|oder)$/i;
 function abstandHoechstensEins(a, b) {
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
@@ -16,14 +21,23 @@ function abstandHoechstensEins(a, b) {
   return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
 }
 function klingtNachGetreide(wort) {
-  const w = wort.toLowerCase().replace(/vv/g, "w").replace(/[1|!]/g, "i").replace(/0/g, "o");
-  if (VERWECHSELBAR.test(w)) return false;
+  const gross = wort.replace(/vv/g, "w").replace(/V[Vv]/g, "W"), w = gross.toLowerCase().replace(/[1|!]/g, "i").replace(/0/g, "o");
+  if (VERWECHSELBAR.test(w) || WEISS.test(w)) return false;
+  // Ein Getreide beginnt am Wortanfang, hinter einer passenden Silbe oder nach einem verlorenen Leerzeichen ("ausWeizcn")
+  const beginnt = (i) => i === 0 || GETREIDE_DAVOR.test(w.slice(0, i)) || /[a-zäöüß][A-ZÄÖÜ]/.test(gross.slice(i - 1, i + 1));
   return GETREIDE.some((g) => {
-    for (let i = 0; i <= w.length - g.length + 1; i++)
+    for (let i = 0; i <= w.length - g.length + 1; i++) if (beginnt(i))
       for (const l of [g.length - 1, g.length, g.length + 1])
         if (i + l <= w.length && abstandHoechstensEins(w.slice(i, i + l), g)) return true;
     return false;
   });
+}
+
+// Adresse, Lagerhinweis oder Werbung: nennt kaum Zutaten und nichts zu Allergenen
+function klingtNachNebentext(satz) {
+  if (/spuren|enth[aä]lt|zutat|ingred|allerg|contain|contenir/i.test(satz) || (satz.match(/,/g) || []).length >= 3) return false;
+  const lang = satz.match(/[a-zäöüß]{4,}/gi) || [];
+  return lang.filter((w) => BEKANNT.test(w)).length < Math.max(1, lang.length * 0.25);
 }
 
 // Macht den Text lesbar: getrennte Wörter zusammensetzen, Unterstriche und Zeilenumbrüche entfernen.
@@ -37,8 +51,9 @@ const ohneAkzente = (text) => text.replace(/[À-ſ]/g, (z) => /[äöüß]/i.test
 
 // Zerlegt den Text in Stücke. art: "gluten", "moeglich", "frei" (Hafer, bei dem "glutenfrei" steht) oder "" für normalen Text.
 // ausFoto: auch Wörter markieren, die wie ein falsch gelesenes Getreide aussehen.
+// listenende: dahinter zählen ungenaue und verlesene Wörter nicht mehr, wenn der Satz nach Adresse oder Werbung klingt
 // alsGlutenfreiAusgewiesen: ungenaue Wörter wie "Mehl" oder "Cerealien" nicht mehr markieren
-function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false } = {}) {
+function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false, listenende = Infinity } = {}) {
   const text = glaette(roh);
   // Harmlose Ausdrücke wie "Buchweizen" durch gleich viele Punkte ersetzen, damit die Stellen stimmen
   let suche = ausFoto ? ohneAkzente(text) : text;
@@ -47,7 +62,12 @@ function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false } = {
     const anfang = suche.slice(0, t.index).match(/[a-zäöüß-]*$/i)[0].length, ende = suche.slice(t.index + t[0].length).match(/^[a-zäöüß]*/i)[0].length;
     return [t.index - anfang, t.index + t[0].length + ende];
   });
+  // "Haferzubereitung (Wasser, glutenfreier Hafer)": die Klammer erklärt, welcher Hafer gemeint ist
+  const zubereitung = [...suche.matchAll(/(?<![a-zäöüß-])hafer[a-zäöüß]*(?=[\s\d,%*]{0,10}\([^()]*\))/gi)].filter((t) =>
+    suche.slice(t.index + t[0].length).match(/\(([^()]*)\)/)[1].match(HAFER_GLUTENFREI) && !SICHER_WORT.test(t[0]));
+  for (const t of zubereitung) freierHafer.push([t.index, t.index + t[0].length]);
   suche = suche.replace(HAFER_GLUTENFREI, (t) => "·".repeat(t.length));
+  for (const t of zubereitung) suche = suche.slice(0, t.index) + "·".repeat(t[0].length) + suche.slice(t.index + t[0].length);
   if (ausFoto) suche = suche.replace(/\bgl[a-zäöü]{3,4}[\s-]?fr(e[ei]|[a-z|]{1,2})\b/gi, (t) => "·".repeat(t.length)); // "Gluton free"
   // "Kein Gluten" ist kein Fund, "nicht frei von Gluten" schon. Getreide bleibt immer markiert, auch in "ohne Weizen".
   if (ausFoto) suche = suche.replace(/(?<!\bnicht\s+)\b(?:kein|ohne|frei von)\s+gluten\b/gi, (t) => "·".repeat(t.length));
@@ -59,12 +79,13 @@ function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false } = {
     while (bis < text.length && /[a-zäöüß]/i.test(suche[bis])) bis++;
     for (let i = von; i < bis; i++) if (art[i] !== "gluten") art[i] = a;
   };
-  const alle = (ausdruck, a) => {
-    for (const t of suche.matchAll(new RegExp(ausdruck.source, "gi"))) setze(t.index, t.index + t[0].length, a);
+  const istNebentext = (ort) => ort >= listenende && klingtNachNebentext(suche.slice(Math.max(listenende, suche.lastIndexOf(".", ort) + 1)).split(".")[0]);
+  const alle = (ausdruck, a, ueberall = true) => {
+    for (const t of suche.matchAll(new RegExp(ausdruck.source, "gi"))) if (ueberall || !istNebentext(t.index)) setze(t.index, t.index + t[0].length, a);
   };
-  if (!alsGlutenfreiAusgewiesen) alle(UNGENAU, "moeglich");
+  if (!alsGlutenfreiAusgewiesen) alle(UNGENAU, "moeglich", false);
   alle(VERDACHT, "moeglich");
-  if (ausFoto) for (const t of suche.matchAll(/[a-zäöüß0-9|!]{5,}/gi)) if (klingtNachGetreide(t[0])) setze(t.index, t.index + t[0].length, "moeglich");
+  if (ausFoto) for (const t of suche.matchAll(/[a-zäöüß0-9|!]{5,}/gi)) if (klingtNachGetreide(t[0]) && !istNebentext(t.index)) setze(t.index, t.index + t[0].length, "moeglich");
   alle(SICHER, "gluten");
   // Hinter "Kann Spuren von ... enthalten" ist Gluten nur möglich, bis zum Satzende.
   for (let ab = 0; ;) {
@@ -124,8 +145,8 @@ function angabeIn(davor) {
 // Sucht den Anfang der Zutatenliste. "Zutaten für 6 Stück" oder "die restlichen Zutaten" gehören zu einem Rezept.
 const REZEPT = /zutaten\s+für\b|zubereitung|backzeit|umluft|unterhitze/i;
 function findeListe(text) {
-  // Auch verlesen: "Žutaten", "Zutater", "Zulaten"
-  const treffer = [...ohneAkzente(text).matchAll(/zutat(en)?\b|\bzu[tl]at[eo][nrm]\b|ingredients/gi)].filter((t) => {
+  // Auch verlesen: "Žutaten", "Zutater", "Zulaten", "Zuten:"
+  const treffer = [...ohneAkzente(text).matchAll(/zutat(en)?\b|\bzu[tl]at[eo][nrm]\b|\bzuten\s*:|ingredients/gi)].filter((t) => {
     const vorher = text.slice(Math.max(0, t.index - 14), t.index), nachher = text.slice(t.index + t[0].length, t.index + t[0].length + 16);
     return !/^\s*(für|zum|unterr|verm|verr|misch|geben|gut )/i.test(nachher) && !/(teig|restlichen?|weiteren?|übrigen?|alle|trockenen?)\s*$/i.test(vorher);
   });
@@ -202,7 +223,6 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   const anfang = findeListe(ganz);
   const text = anfang < 0 ? ganz : ganz.slice(anfang);
   const davor = anfang > 0 ? findeWarnungDavor(ganz.slice(0, anfang)) : null;
-  const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe });
   // Nur die deutsche Liste zählt für die Lesbarkeit, nicht Hinweise, Tabellen oder andere Sprachen dahinter.
   // Endet der Textblock der Liste mit einem Punkt, ist sie vollständig. Unlesbares daneben spielt dann keine Rolle.
   const schnitt = text.search(/ingr[eé]dients|kann spuren|hinweis|nach dem öffnen|mindestens haltbar|(?:durchschnittliche )?nährwert|brennwert|referenzmenge|bezogen auf|\bzubereitung[a-zäöü]*\s*:|\b(?:netto)?füllmenge|\bungeöffnet\b|\b(?:trocken|kühl|gekühlt|dunkel) (?:und |lagern|aufbewahren)/i);
@@ -210,6 +230,9 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   let ende = schnitt > 0 ? schnitt : text.length;
   if (block.endsWith(".") && text.startsWith(block)) ende = Math.min(ende, block.length);
   ende = findeSatzNachListe(text, ende, gelesen.woerter);
+  // Bricht die Liste ohne Satzzeichen ab, könnte sie dahinter weitergehen. Dann zählt alles.
+  const listenende = anfang >= 0 && /[.*)\]]\s*$/.test(text.slice(0, ende)) ? ende : Infinity;
+  const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe, listenende });
   const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, mitUeberschrift: anfang >= 0, stuecke: anfang < 0 ? stuecke : kuerze(stuecke, text, ende) });
   const fund = (...gruende) => ({ ...antwort("unklar", ...gruende), fund: true }); // unklar wegen eines Hinweises auf Gluten
   const sicher = stuecke.filter((s) => s.art === "gluten");

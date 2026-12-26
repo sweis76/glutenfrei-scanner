@@ -1,4 +1,4 @@
-const t=require('node:test'),a=require('node:assert');const {markiere,bewerteFoto,bewerteFotos,findeAngabeGlutenfrei}=require('../zutaten.js');
+const t=require('node:test'),a=require('node:assert');const {markiere,bewerteFoto,bewerteFotos,findeAngabeGlutenfrei,klingtNachGetreide}=require('../zutaten.js');
 const g=(text,sicher=95)=>({text,woerter:text.split(/\s+/).map(w=>({text:w,sicher}))});
 const f=(name,text,soll,...x)=>t(name,()=>a.equal(bewerteFoto(g(text),...x).ergebnis,soll));
 const m=(name,text,soll,o)=>t(name,()=>a.equal(markiere(text,o).filter(s=>s.art).map(s=>s.art[0]+':'+s.text).join('|'),soll));
@@ -102,3 +102,19 @@ t('rezept: warnung der datenbank bleibt',()=>a.ok(bewerteFotos([g(REZ)],{warnung
 p('werbung ohne rezept',WERB,'unklar',{});
 m('kein gluten','kein Gluten, ohne Gluten','',{ausFoto:true});
 for(const s of ['nicht frei von Gluten','nicht ohne Gluten','Enthält Gluten','kein Weizengluten'])t('gluten bleibt: '+s,()=>a.ok(markiere(s,{ausFoto:true}).some(x=>x.art==='gluten')));
+// Krustenschinken: Herstelleradresse hinter der Liste
+const SCH='Zutaten: Schweinefleisch, Schweinespeck, Meersalz, Dextrose, Gewürze.\nKann Spuren von Senf und Sellerie enthalten.\n\n';
+p('adresse nordenhamer',SCH+'Könecke Fleischwarenfabrik GmbH & Co. KG · Nordenhamer Str. 141 · DE-27751 Delmenhorst','keine',{});
+p('adresse hafen',SCH+'Muster GmbH, Am Hafen 3, Bremen','keine',{});
+p('serviertipp',SCH+'Schmeckt besonders gut auf frischem Brot oder zu Nudeln.','keine',{});
+p('verlesener weizen hinter der liste',SCH+'Enthält Weizcnmehl.','unklar',{});
+p('zweite liste hinter der ersten',SCH+'Panade: Paniermehl, Salz, Rapsöl, Gewürze.','unklar',{});
+p('hafer hinter der liste',SCH+'Mit Haferflocken servieren.','unklar',{});
+p('hafen in der liste','Zutaten: Wasser, Hafen 10 %, Salz, Rapsöl.','unklar',{});
+p('paniermehl in der liste','Zutaten: Fleisch, Paniermehl, Salz.','unklar',{});
+p('haferzubereitung','Zutaten: Rapsöl, Haferzubereitung 21 % (Wasser, glutenfreier Hafer, Sonnenblumenöl), Speisesalz.','hafer',{});
+p('haferzubereitung mit anderem hafer','Zutaten: Rapsöl, Haferzubereitung (Wasser, glutenfreier Hafer, Haferkleie), Speisesalz.','unklar',{});
+p('haferzubereitung ohne angabe','Zutaten: Rapsöl, Haferzubereitung (Wasser, Hafer), Speisesalz.','unklar',{});
+p('verlesene ueberschrift','Frischkäse. Zuten:Entrahmte Milch, Salz, mikrobielles Lab.','keine',{});
+for(const w of ['Nordenhamer','Elisabethufer','vorheizen','Weißenfels','Weißenstephan','WeiBenfels','weißen','weiße','Seehasenrogen','Bremerhafen'])t('kein getreide: '+w,()=>a.equal(klingtNachGetreide(w),false));
+for(const w of ['Weizcn','Weißenmehl','Vollkornwcizenmehl','Vollkomweizcn','ausWeizcnmehl','Hartweizcngrieß','Rogqen','Roggcnmehl','Gerstc','Gerslenmalz','Dinkcl','Hafcrflocken','Vollkornhafcr','Glutcn','VVeizcn','Weizonstärke'])t('verlesenes getreide: '+w,()=>a.equal(klingtNachGetreide(w),true));
