@@ -5,7 +5,7 @@ let leserProzess = null;
 
 function starteLeser() {
   leserProzess ??= new Promise((fertig, fehler) => {
-    const prozess = new Worker("textleser.js?v=17", { type: "module" });
+    const prozess = new Worker("textleser.js?v=18", { type: "module" });
     const aus = (grund) => { prozess.terminate(); leserProzess = null; fehler(new Error(grund)); };
     prozess.onerror = (e) => aus(e.message || "Texterkennung nicht gestartet");
     prozess.onmessage = ({ data }) => data.bereit ? fertig(prozess) : aus(data.fehler);
@@ -38,11 +38,15 @@ function leseAusschnitt(prozess, bild, { links, oben, rechts, unten }, melde) {
     return punkte;
   };
   const auftrag = { gross: male(2400, 1, 1), klein: male(1280, 2, 32) };
+  const verkleinert = auftrag.gross.breite / b;
   return mitZeitgrenze(new Promise((fertig, fehler) => {
     prozess.onerror = (e) => fehler(new Error(e.message || "Texterkennung abgebrochen"));
     prozess.onmessage = ({ data }) => data.fortschritt ? melde(data.fortschritt) : data.ergebnis ? fertig(data.ergebnis) : fehler(new Error(data.fehler));
     prozess.postMessage(auftrag, [auftrag.gross.daten.buffer, auftrag.klein.daten.buffer]);
-  }), 60);
+  }), 60).then((ergebnis) => {
+    if (ergebnis.liste) ergebnis.liste.schrift /= verkleinert; // Schriftgröße auf dem Originalfoto
+    return ergebnis;
+  });
 }
 
 // Liest erst das ganze Foto. War die Zutatenliste nicht ganz sicher zu lesen, wird sie herangezoomt und noch einmal gelesen.

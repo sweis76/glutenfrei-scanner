@@ -47,7 +47,13 @@ const FREI = "(?:gluten[\\s-]?frei[a-z]*|gluten[\\s-]?free|sans[\\s-]gluten|sin[
 const HAFER_GLUTENFREI = new RegExp(
   `(?<![a-zäöüß-])${HAFERWORT}(?:\\s+(?:flour|flakes|bran|integrales?|suaves?|complets?|integrali|delicati))*[\\s¹²³*'’"()\\d-]{0,8}${FREI}` +
   `|${FREI}[\\s-]+(?:(?!weizen|gerste|roggen|dinkel|wheat|barley|rye)[a-zäöüß]+[\\s-]+)?${HAFERWORT}`, "gi");
+// Hinweis auf Spuren, zum Beispiel "Kann Spuren von Weizen enthalten"
+const SPUREN = /\b(kann|können|könnte)\b[^.]{0,80}?(spuren|enthalten)|\bspuren\b|\btraces?\b|\bmay contain\b|\bpeut contenir\b/i;
 const HAFER = /ha[fv]er|\boats?\b|avoine|avena/i;
+
+// Wein und Sekt führt die Deutsche Zöliakie-Gesellschaft als glutenfrei. Das gilt nicht für alles, worin Wein steckt.
+const KEIN_WEIN = /bier|malz|brau(?:er|t)|hopfen|\bbeer\b|gl[uü]h|punsch|sangria|aromatisi|weinhalt|cocktail|lik[oö]r|schorle|wermut|verm(?:o|ou)th|\bhugo\b|spritz|aperiti|apfelwein|frucht(?:schaum)?wein|obstwein|cid(?:er|re)|\bmet\b|honigwein|reiswein|\bsake\b|mischgetr|weinmisch|spirituose|whisk|brandy|weinbrand|branntwein|nat[uü]rliche[mns]? aroma|(?:mit|zugesetzte?) aroma|[a-zäöü]{3,}(?:aroma|geschmack)\b|flavou?red|mulled/i;
+const WEIN_GRUENDE = ["Die Deutsche Zöliakie-Gesellschaft führt Wein und Sekt als glutenfrei.", "Wein hat oft keine Zutatenliste. Enthält er Gluten, muss es trotzdem auf dem Etikett stehen."];
 
 const glattFuerSuche = (text) => String(text).normalize("NFC").replace(/[_\u00ad]/g, "").replace(/([a-zäöüß])\s*-\s+(?=[a-zäöüß])(?!und|oder)/g, "$1");
 
@@ -113,6 +119,9 @@ function listeSelbstPruefen(text) {
 //   "keine"      nicht als glutenfrei eingetragen, aber in den Zutaten wurde kein Gluten gefunden
 //   "frage"      Händlernummer: erst fragen, ob es wirklich dieses Produkt ist
 //   "unklar"     alles andere, mit Grund
+//   "wein"       Wein oder Sekt ohne Zutatenliste und ohne Hinweis auf Gluten
+//   "spuren"     Hinweis auf Spuren, die Zutaten selbst sind unauffällig
+//   "normalhafer" enthält Hafer ohne den Hinweis "glutenfrei"
 //   "hafer"      enthält als glutenfrei bezeichneten Hafer, sonst wurde kein Gluten gefunden
 function bewerte(produkt, nummer, bestaetigt = false) {
   const unklar = (...gruende) => ({ ergebnis: "unklar", gruende });
@@ -162,11 +171,22 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   const wort = [...(nurHafer ? [] : texte), ...nichtHafer(allergene), ...spuren, ...nichtHafer(zutaten), ...labels].map(verdachtsWort).find(Boolean);
   if (wort && !zweifel.length) zweifel.push(`In den Angaben steht „${wort}“. Das kann auf Gluten hinweisen.`);
   const warnt = zweifel.length > 0 && !(spuren.length === 0 && wort && HAFER.test(wort)); // echter Hinweis auf Gluten, nicht nur fehlende Daten
+
+  // Normaler Hafer und reine Spurenhinweise sind klare Fälle und bekommen ein eigenes Ergebnis.
+  const ohneSpurensatz = texte.map((t) => t.replace(new RegExp(`(?:${SPUREN.source})[^.]*`, "gi"), " "));
+  const rest = [...ohneSpurensatz, ...allergene, ...zutaten, ...labels];
+  const nurSpuren = !rest.some(verdachtsWort) && (spuren.includes("en:gluten") || (wort && !spuren.some(verdachtsWort)));
+  const ohneHafer = rest.map((t) => t.replace(new RegExp(HAFERWORT, "gi"), " "));
+  if (!sagtGlutenfrei && !freierHafer && [...ohneSpurensatz, ...zutaten].some((t) => HAFER.test(t)) && !ohneHafer.some(verdachtsWort)
+    && !texte.some((t) => /gluten[\s-]?fr/i.test(t)) && !istThekennummer(nummer)) return {
+    ergebnis: "normalhafer", warnt: zweifel.some((z) => z.includes("Spuren")),
+    gruende: ["In der Zutatenliste steht Hafer ohne den Hinweis „glutenfrei“.", ...zweifel.filter((z) => z.includes("Spuren"))],
+  };
   if (!texte.length) zweifel.push("Die Zutatenliste fehlt in der Datenbank.");
   if (istThekennummer(nummer)) zweifel.push("Das ist eine Nummer der Frischetheke. Sie steht nicht für ein bestimmtes Produkt.");
 
   // Ohne den Eintrag "glutenfrei" muss die Zutatenliste selbst verlässlich sein.
-  if (!sagtGlutenfrei && !zweifel.length) {
+  if (!sagtGlutenfrei && (!zweifel.length || (nurSpuren && zweifel.length === 1))) {
     const lesbar = SPRACHEN.some((s) => text("ingredients_text_" + s) || (produkt.lang === s && text("ingredients_text")));
     const anzahl = Number(produkt.ingredients_n) || 0;
     const unbekannt = Number(produkt.unknown_ingredients_n) || 0;
@@ -174,7 +194,7 @@ function bewerte(produkt, nummer, bestaetigt = false) {
     const name = (feld) => nurHafer ? text(feld).replace(/hafer[a-zäöüß]*|m[uü]e?sli|flocken|cerealien|oats?\b/gi, " ") : text(feld);
     const imNamen = [name("product_name"), name("product_name_de")].map((n) => verdachtsWort(n) || sucheWort(n, UNGENAU)).find(Boolean);
     const erklaert = nurHafer ? ["en:breakfast-cereals", "en:cereals-and-their-products", "en:mueslis"] : [];
-    const ungenau = texte.map((t) => sucheWort(t, UNGENAU)).find(Boolean);
+    const ungenau = ohneSpurensatz.map((t) => sucheWort(t, UNGENAU)).find(Boolean);
     const gelesen = lesbar && anzahl > 0 && unbekannt / anzahl <= 0.34;
     const selbstGelesen = !gelesen && texte.every(listeSelbstPruefen);
     if (!gelesen && !selbstGelesen && !lesbar) zweifel.push("Die Zutatenliste gibt es nur in einer Sprache, die die App nicht prüfen kann.");
@@ -184,6 +204,12 @@ function bewerte(produkt, nummer, bestaetigt = false) {
     else if (liste("categories_tags").some((k) => GLUTEN_GRUPPEN.has(k) && !erklaert.includes(k)))
       zweifel.push("Solche Produkte enthalten meist Gluten, in der Zutatenliste steht aber nichts dazu.");
   }
+  const gruppen = liste("categories_tags");
+  if (!texte.length && zweifel.length === 1 && gruppen.includes("en:wines") && ![...gruppen.map((k) => k.replace(/-/g, " ")), text("product_name"), text("product_name_de")].some((t) => KEIN_WEIN.test(t)))
+    return { ergebnis: "wein", gruende: WEIN_GRUENDE };
+  if (nurSpuren && zweifel.length === 1 && !sagtGlutenfrei) return {
+    ergebnis: "spuren", warnt, gruende: ["In der Datenbank steht ein Hinweis auf Spuren.", "In den Zutaten selbst steht kein glutenhaltiges Getreide."],
+  };
   if (zweifel.length) return { ...unklar(...zweifel), warnt };
 
   if (istHaendlernummer(nummer) && !bestaetigt) {
@@ -207,4 +233,4 @@ function bewerte(produkt, nummer, bestaetigt = false) {
   };
 }
 
-if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort, listeSelbstPruefen, HARMLOS, VERDACHT, UNGENAU, BEKANNT, FUELLWORT, HAFER_GLUTENFREI };
+if (typeof module !== "undefined") module.exports = { bewerte, pruefeBarcode, istHaendlernummer, verdachtsWort, listeSelbstPruefen, HARMLOS, VERDACHT, UNGENAU, BEKANNT, FUELLWORT, HAFER_GLUTENFREI, HAFER, SPUREN, KEIN_WEIN, WEIN_GRUENDE };

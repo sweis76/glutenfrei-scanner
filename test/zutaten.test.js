@@ -1,9 +1,9 @@
-const t=require('node:test'),a=require('node:assert');const {markiere,bewerteFoto,bewerteFotos,findeAngabeGlutenfrei,klingtNachGetreide}=require('../zutaten.js');
+const t=require('node:test'),a=require('node:assert');const {bewerteFotoReihe,findeFotofehler,markiere,bewerteFoto,bewerteFotos,findeAngabeGlutenfrei,klingtNachGetreide}=require('../zutaten.js');
 const g=(text,sicher=95)=>({text,woerter:text.split(/\s+/).map(w=>({text:w,sicher}))});
 const f=(name,text,soll,...x)=>t(name,()=>a.equal(bewerteFoto(g(text),...x).ergebnis,soll));
 const m=(name,text,soll,o)=>t(name,()=>a.equal(markiere(text,o).filter(s=>s.art).map(s=>s.art[0]+':'+s.text).join('|'),soll));
 f('weizen','Zutaten: Zucker, Weizenmehl, Salz','gluten');f('getrennt','Zutaten: Wei-\nzenmehl, Salz','gluten');
-f('spuren','Zutaten: Tomaten, Salz. Kann Spuren von Gluten enthalten.','unklar');f('hafer','Zutaten: Hafer, Salz','unklar');
+f('spuren','Zutaten: Tomaten, Salz. Kann Spuren von Gluten enthalten.','spuren');f('hafer','Zutaten: Hafer, Salz','normalhafer');
 f('lesefehler','Zutaten: Zucker, Weizcnmehl, Salz','unklar');f('staerke','Zutaten: Weizenstärke, Salz','unklar');
 f('widerspruch','Glutenfrei. Zutaten: Weizenmehl','unklar');f('sauber','Zutaten: Tomaten, Salz, Zucker','keine');
 f('bestaetigt','Zutaten: Tomaten, Salz, Zucker','keine',{bestaetigt:true});
@@ -69,7 +69,7 @@ for(const s of ['Weizen-Hafermehl glutenfrei','glutenfreie Weizen-Haferflocken',
 // Spargelglas: Tabelle neben der Liste
 p('spargel','ZUTATEN:\nSpargel, Wasser,\nSpeisesalz,\nSäureregulator:\nCitronensäure.\n\n[…]\nKohlenhydrate\n\n*Referenzmenge für\neinen durchschnitt-\nlichen Erwachsenen (8400kJ/2000kcal)','keine',{});
 p('spargel: tabelle mittendrin','ZUTATEN: Spargel, Wasser, NÄHRWERTE** Speisesalz, Säureregulator: Citronensure. *Referenzmenge für Kohlenhydrate einen durchschnittdavon: lichen Erwachsenen - Zucker (8400kJ/2000kcal) **bezogen auf das Salz abgetropfte Produkt […] Eiweiß','pruefen',{});
-p('spuren hinter der tabelle','ZUTATEN: Spargel, Wasser, Speisesalz, Zucker.\n\nNährwerte Salz\n\nKann Spuren von Weizen enthalten','unklar',{});
+p('spuren hinter der tabelle','ZUTATEN: Spargel, Wasser, Speisesalz, Zucker.\n\nNährwerte Salz\n\nKann Spuren von Weizen enthalten','spuren',{});
 p('gluten hinter der tabelle','ZUTATEN: Spargel, Wasser, Speisesalz, Zucker.\n\nNährwerte Salz\n\nWeizenmehl','gluten',{});
 p('unlesbare zeile in der liste','ZUTATEN: Spargel, Wasser, Zucker,\n[…]\nSpeisesalz.\n\nNährwerte','pruefen',{});
 const zeig=(name,text,soll)=>t('anzeige: '+name,()=>a.equal(bewerteFotos([g(text)]).stuecke.map(s=>s.text).join(''),soll));
@@ -84,7 +84,7 @@ p('popcorn',POP+'Zubereitung:\n'+ANL,'keine',{});
 p('anleitung ohne ueberschrift',POP+ANL,'keine',{});
 zeig('popcorn',POP+'Zubereitung:\n'+ANL,'Zutaten: Maiskörner 69 %, Zucker 21%, Palmfett. ');
 zeig('fliesstext',POP+ANL,'Zutaten: Maiskörner 69 %, Zucker 21%, Palmfett. ');
-p('spuren hinter anleitung',POP+'Zubereitung:\n'+ANL+' Kann Spuren von Weizen enthalten.','unklar',{});
+p('spuren hinter anleitung',POP+'Zubereitung:\n'+ANL+' Kann Spuren von Weizen enthalten.','spuren',{});
 p('gluten hinter anleitung',POP+ANL+' Enthält Weizenmehl.','gluten',{});
 p('hafer hinter anleitung',POP+ANL+' Mit Haferflocken servieren.','unklar',{});
 p('zubereitung in der liste','Zutaten: Fruchtzubereitung (Erdbeeren, Zucker), Milch, Joghurtkulturen.','keine',{});
@@ -114,7 +114,56 @@ p('hafen in der liste','Zutaten: Wasser, Hafen 10 %, Salz, Rapsöl.','unklar',{}
 p('paniermehl in der liste','Zutaten: Fleisch, Paniermehl, Salz.','unklar',{});
 p('haferzubereitung','Zutaten: Rapsöl, Haferzubereitung 21 % (Wasser, glutenfreier Hafer, Sonnenblumenöl), Speisesalz.','hafer',{});
 p('haferzubereitung mit anderem hafer','Zutaten: Rapsöl, Haferzubereitung (Wasser, glutenfreier Hafer, Haferkleie), Speisesalz.','unklar',{});
-p('haferzubereitung ohne angabe','Zutaten: Rapsöl, Haferzubereitung (Wasser, Hafer), Speisesalz.','unklar',{});
+p('haferzubereitung ohne angabe','Zutaten: Rapsöl, Haferzubereitung (Wasser, Hafer), Speisesalz.','normalhafer',{});
 p('verlesene ueberschrift','Frischkäse. Zuten:Entrahmte Milch, Salz, mikrobielles Lab.','keine',{});
 for(const w of ['Nordenhamer','Elisabethufer','vorheizen','Weißenfels','Weißenstephan','WeiBenfels','weißen','weiße','Seehasenrogen','Bremerhafen'])t('kein getreide: '+w,()=>a.equal(klingtNachGetreide(w),false));
 for(const w of ['Weizcn','Weißenmehl','Vollkornwcizenmehl','Vollkomweizcn','ausWeizcnmehl','Hartweizcngrieß','Rogqen','Roggcnmehl','Gerstc','Gerslenmalz','Dinkcl','Hafcrflocken','Vollkornhafcr','Glutcn','VVeizcn','Weizonstärke'])t('verlesenes getreide: '+w,()=>a.equal(klingtNachGetreide(w),true));
+
+// Eigene Ergebnisse für normalen Hafer und Spuren (v18)
+p('hafer mit spuren','Zutaten: Hafer, Salz, Zucker. Kann Spuren von Weizen enthalten.','normalhafer',{});
+p('hafer und weizen','Zutaten: Hafer, Weizenmehl, Salz.','gluten',{});
+p('hafer, irgendwo glutenfrei','Auch glutenfrei erhältlich. Zutaten: Hafer, Salz, Zucker.','unklar',{});
+p('hafer ohne liste','Leckerer Haferdrink','unklar',{});
+p('spuren und mehl','Zutaten: Mehl, Salz, Zucker. Kann Spuren von Gluten enthalten.','unklar',{});
+p('spuren und verlesener weizen','Zutaten: Weizcnmehl, Salz, Zucker. Kann Spuren von Gluten enthalten.','unklar',{});
+p('spuren ohne liste','Kann Spuren von Weizen enthalten.','unklar',{});
+p('spuren trotz glutenfrei','Glutenfrei. Zutaten: Mais, Salz, Zucker. Kann Spuren von Weizen enthalten.','unklar',{});
+p('zutatenliste als wort','Haferbrot. Zutatenliste: Haferkerne, Wasser, Leinsamen, Salz.','normalhafer',{});
+
+// Wein (Svens Primitivo, 26.12.2026)
+const WEIN='SALENTO PRIMITIVO INDICAZIONE GEOGRAFICA TIPICA 2020\n\nSo entsteht ein weicher, fülliger und außergewöhnlich aromatischer Wein, mit Aromen von Brombeeren, Kirschen und Waldfrüchten. Seine Geschmacksdichte macht ihn zum optimalen Begleiter von Pasta, Fleischgerichten und Käse.\n\n75 cl 13% vol\n\nEnthält Sulfite, Contains Sulphites';
+p('wein',WEIN,'wein',{});
+p('wein mit weizen',WEIN+', Weizen','gluten',{});
+p('wein mit gluten',WEIN+'. Enthält Gluten.','gluten',{});
+p('wein mit spuren',WEIN+'. Kann Spuren von Weizen enthalten.','unklar',{});
+p('wein ohne sulfite',WEIN.replace(/Enthält.*/,''),'unklar',{});
+p('wein ohne alkohol',WEIN.replace('13% vol',''),'unklar',{});
+p('wein: warnung der datenbank',WEIN,'unklar',{warnung:'Spuren'});
+for(const x of ['Glühwein','Weinschorle','aromatisiertes weinhaltiges Getränk','Wermut','Biermischgetränk','Sangria','mit natürlichem Aroma','Weinbrand','Pfirsichgeschmack'])p('kein wein: '+x,x+'\n\n'+WEIN,'unklar',{});
+t('kein wein: nur ein durchgang liest es',()=>a.equal(bewerteFotos([g(WEIN),g('Glühwein '+WEIN)]).ergebnis,'unklar'));
+p('dazu passt brot, keine liste','Passt zu Brot und Pasta.','unklar',{});
+m('dazu passt pasta','Der Käse passt gut zu Pasta. Mit Brot.','m:Brot',{ausFoto:true,ohneListe:true});
+
+// Mehrere Fotos derselben Liste
+const O1='Zutaten: Tomaten, Zucker, Salz, Sonnenblumenöl, Zwiebeln, Knob',O2='Salz, Sonnenblumenöl, Zwiebeln, Knoblauch, Pfeffer, Essig.',O3='Zucker, Salz, Sonnenblumenöl, Zwiebeln, Weizenmehl, Essig.';
+const mit=(text,rand,mehr)=>({...g(text),liste:{unten:rand==='unten',amRand:rand==='seite'?[text]:[],schaerfe:.4,schrift:40,gefunden:/zutat/i.test(text),...mehr},unlesbar:0});
+const r=(name,fotos,soll)=>t('reihe: '+name,()=>a.equal(bewerteFotoReihe(fotos).ergebnis,soll));
+r('oben allein ist nicht genug',[[mit(O1,'unten')]],'pruefen');
+r('zwei stuecke',[[mit(O1,'unten')],[mit(O2,null)]],'keine');
+r('andere reihenfolge',[[mit(O2,null)],[mit(O1,'unten')]],'keine');
+r('gluten auf dem zweiten',[[mit(O1,'unten')],[mit(O3,null)]],'gluten');
+r('ohne ueberlappung',[[mit(O1,'unten')],[mit('Pfeffer, Essig, Senf.',null)]],'pruefen');
+r('zweites wieder abgeschnitten',[[mit(O1,'unten')],[mit('Salz, Sonnenblumenöl, Zwiebeln, Knoblauch, Pfeffer','unten')]],'pruefen');
+r('seitlich abgeschnitten',[[mit(O1+'.','seite')]],'pruefen');
+r('rand nur bei der anleitung',[[{...mit('Zutaten: Tomaten, Zucker, Salz, Essig. Mindestens haltbar bis: siehe Deckel',null),liste:{amRand:['Mindestens haltbar bis: siehe Deckel']}}]],'keine');
+r('neues ganzes foto',[[mit(O1,'seite')],[mit('Zutaten: Tomaten, Zucker, Salz, Essig.',null)]],'keine');
+r('spuren auf dem zweiten',[[mit(O1,'unten')],[mit(O2+' Kann Spuren von Weizen enthalten.',null)]],'spuren');
+const q=(name,l,soll)=>t('fotofehler: '+name,()=>a.equal(findeFotofehler([l],bewerteFotos([l]))?.titel,soll));
+q('unten',mit(O1,'unten'),'Liste abgeschnitten');q('seite',mit(O1,'seite'),'Liste abgeschnitten');
+q('anfang',mit('Tomaten, Zucker, Salz, Sonnenblumenöl, Zwiebeln, Essig.',null),'Anfang der Liste fehlt');
+q('nichts',mit('',null),'Kein Text zu erkennen');
+q('unscharf',mit('Tom ein Zuk',null,{schaerfe:.1}),'Foto ist unscharf');q('klein',mit('Tom ein Zuk',null,{schaerfe:.1,schrift:12}),'Schrift zu klein');
+q('gutes foto',mit('Zutaten: Tomaten, Zucker, Salz.',null),undefined);
+q('unscharf, aber gluten gefunden',mit('Zutaten: Weizenmehl, Salz.',null,{schaerfe:.1}),undefined);
+r('endet am bildrand mit punkt',[[mit(O1.replace(/, Knob$/,'.'),'unten')]],'pruefen');
+r('am bildrand, danach folgt noch text',[[mit('Zutaten: Tomaten, Zucker, Salz, Essig. Mindestens haltbar bis: siehe Deckel','unten')]],'keine');

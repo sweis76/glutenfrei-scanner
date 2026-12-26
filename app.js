@@ -137,9 +137,14 @@ const TEXTE = {
   pruefen: ["?", "Stimmt die Liste?", "Vergleiche den Text unten mit der Packung. Ist er richtig und vollständig, auch beim Hinweis auf Spuren?"],
   hafer: ["i", "Enthält glutenfreien Hafer", "Sonst wurde kein Gluten gefunden. Spuren sind möglich, bitte Packung prüfen."],
   packung: ["i", "Auf der Packung steht „glutenfrei“", "Automatisch gelesen. Es gilt, was auf der Packung steht."],
+  wein: ["i", "Wein ist normalerweise glutenfrei", "Auf dem Etikett wurde kein Hinweis auf Gluten gefunden."],
+  normalhafer: ["!", "Hafer, nicht glutenfrei gekennzeichnet", "Normaler Hafer ist oft mit Weizen oder Gerste vermischt. Bei Zöliakie nicht geeignet."],
+  spuren: ["!", "Kann Spuren von Gluten enthalten", "Bei Zöliakie besser nicht essen."],
+  foto: ["!", "Foto noch einmal machen", ""],
   unklar: ["?", "Unklar", "Bitte Packung prüfen."],
   fehler: ["!", "Keine Antwort", "Es gibt noch kein Ergebnis."],
 };
+let fotos = []; // Lesungen der bisherigen Fotos dieses Produkts, falls noch ein Stück der Liste fehlt
 let warnung = null; // Hinweis auf Gluten aus dem letzten Barcode-Scan, zählt auch nach einem Foto weiter
 
 // Zeigt ein Ergebnis an.
@@ -147,9 +152,12 @@ let warnung = null; // Hinweis auf Gluten aus dem letzten Barcode-Scan, zählt a
 //   liste, herkunft  gelesener oder eingefügter Text der Zutatenliste und woher er kommt
 //   ohneListe        auf dem Foto war keine Zutatenliste, der gelesene Text wird dann nicht gezeigt
 //   mitUeberschrift  das Wort "Zutaten" wurde gefunden, sonst heißt der Text nur "Gelesener Text"
+//   titel, rat       ersetzen den üblichen Text, zum Beispiel "Foto ist unscharf"
 //   ja, nein         was die Knöpfe einer Rückfrage tun
-function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, ja, nein, ohneListe = false, mitUeberschrift = true }) {
-  const [zeichen, titel, rat] = TEXTE[ergebnis];
+function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, ja, nein, ohneListe = false, mitUeberschrift = true, titel, rat }) {
+  const [zeichen] = TEXTE[ergebnis];
+  titel ??= TEXTE[ergebnis][1];
+  rat ??= TEXTE[ergebnis][2];
   zeigeStart("");
   el("scanner").hidden = true;
   zeigeLeiste(true);
@@ -178,16 +186,21 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, j
   el("rueckfrage").hidden = !ja;
   el("ja").onclick = ja;
   el("nein").onclick = nein;
-  el("listenfoto2").hidden = ["gluten", "glutenfrei"].includes(ergebnis) || Boolean(ja);
+  el("listenfoto2").hidden = ["gluten", "glutenfrei", "wein"].includes(ergebnis) || Boolean(ja);
+  // Taugt das Foto nicht, ist ein weiteres Foto der nächste Schritt. Dann tauschen die beiden Fotoknöpfe ihre Plätze.
+  const nochEins = ergebnis === "foto";
+  el("nochmal").textContent = nochEins ? "Noch ein Foto machen" : "Nächstes Produkt fotografieren";
+  el("nochmal").onclick = () => waehleListenfoto("listendatei", !nochEins);
+  el("listenfoto2").onclick = () => waehleListenfoto("listendatei", nochEins);
   // Fehlt nur die Zutatenliste, ist das Foto der nächste Schritt: Knopf hervorheben
   const listeFehlt = ergebnis === "unklar" && produkt && el("listenteil").hidden;
-  el("listenfoto2").classList.toggle("leise", !listeFehlt && !ohneListe);
+  el("listenfoto2").classList.toggle("leise", nochEins || (!listeFehlt && !ohneListe));
   if (listeFehlt) {
     const tipp = document.createElement("li");
     tipp.textContent = "Fotografiere die Zutatenliste auf der Packung, dann prüft die App sie.";
     el("gruende").append(tipp);
   }
-  el("listenfoto2").textContent = liste ? "Zutatenliste neu fotografieren" : "Zutatenliste fotografieren";
+  el("listenfoto2").textContent = nochEins ? "Nächstes Produkt fotografieren" : liste ? "Zutatenliste neu fotografieren" : "Zutatenliste fotografieren";
   el("ergebnis").hidden = false;
   el("ergebnis").focus({ preventScroll: true });
   scrollTo(0, 0);
@@ -221,7 +234,7 @@ function zeigeListe(ergebnis, fotoText, produkt, stuecke, herkunft) {
 function zeigeProdukt(ausgang, nummer) {
   const { ergebnis, gruende, produkt } = ausgang;
   // Spuren, Verdachtswörter und Widersprüche aus der Datenbank gelten auch nach einem Foto weiter.
-  warnung = ergebnis === "unklar" && ausgang.warnt ? gruende[0] : null;
+  warnung = ["unklar", "spuren", "normalhafer"].includes(ergebnis) && ausgang.warnt ? gruende[0] : null;
   if (ergebnis !== "frage") return zeige({ ...ausgang, nummer });
   zeige({
     ...ausgang, nummer,
@@ -267,22 +280,29 @@ async function pruefeListenfoto(datei) {
   }
   if (meiner !== durchgang) return;
   beendeArbeit();
-  bewerteGelesenes(gelesen, gelesen.ersatz ? "Mit der Ersatz-Texterkennung vom Foto gelesen, kann Fehler enthalten." : "Automatisch vom Foto gelesen, kann Fehler enthalten.");
+  fotos = [...fotos.slice(-3), gelesen];
+  bewerteGelesenes(fotos, gelesen.ersatz ? "Mit der Ersatz-Texterkennung vom Foto gelesen, kann Fehler enthalten." : "Automatisch vom Foto gelesen, kann Fehler enthalten.");
 }
 
 // Prüft Text, den der Nutzer eingefügt hat, zum Beispiel aus der Texterkennung des iPhones.
 function pruefeText(eingabe) {
   durchgang++;
   stoppeKamera();
-  const mitAnfang = /zutat(en)?\b|ingredients/i.test(eingabe); // ohne "Zutaten" fehlt vielleicht der Anfang, dann nachfragen
+  const mitAnfang = /zutat(en)?(liste|verzeichnis)?\b|ingredients/i.test(eingabe); // ohne "Zutaten" fehlt vielleicht der Anfang, dann nachfragen
   const text = mitAnfang ? eingabe : "Zutaten: " + eingabe;
-  bewerteGelesenes([{ text, woerter: text.split(/\s+/).map((wort) => ({ text: wort, sicher: 100 })), unvollstaendig: !mitAnfang }], "Aus deinem eingefügten Text.");
+  fotos = [];
+  bewerteGelesenes([[{ text, woerter: text.split(/\s+/).map((wort) => ({ text: wort, sicher: 100 })), unvollstaendig: !mitAnfang }]], "Aus deinem eingefügten Text.");
 }
 
 function bewerteGelesenes(gelesen, herkunft) {
   const vomFoto = herkunft.includes("Foto");
   const zeigeGelesenes = (optionen) => {
-    const ausgang = bewerteFotos(gelesen, { warnung, ...optionen });
+    const ausgang = bewerteFotoReihe(gelesen, { warnung, ...optionen });
+    // Nur solange etwas fehlt, zählt das nächste Foto dazu. Sonst ersetzt ein neues Foto das alte.
+    const offen = vomFoto && !ausgang.fund && ["unklar", "pruefen"].includes(ausgang.ergebnis);
+    const fehler = offen && gelesen.length < 3 ? findeFotofehler(gelesen[gelesen.length - 1], ausgang) : null;
+    if (!offen) fotos = [];
+    if (fehler) return zeige({ ...ausgang, ...fehler, herkunft, ergebnis: "foto", gruende: gelesen.length > 1 ? ["Beide Fotos zusammen reichen noch nicht für ein Ergebnis."] : [] });
     if (!vomFoto) ausgang.gruende = ausgang.gruende.map((g) => g.replace("Auf dem Foto", "Im Text").replace("fotografierten ", "").replace("Ein Teil der Liste war aber schwer zu lesen.", "Der Text ist aber vielleicht unvollständig.").replace("Fotografiere sie ganz", "Kopiere sie ganz"));
     const falschGelesen = () => zeige({ ...ausgang, herkunft, ergebnis: "unklar", gruende: ["Der gelesene Text stimmt nicht mit der Packung überein.", vomFoto ? "Fotografiere die Liste noch einmal, mit mehr Licht und geradem Blick." : "Kopiere die Liste noch einmal vollständig."] });
     zeige({
@@ -305,7 +325,7 @@ async function pruefeBarcodefoto(datei) {
   else melde("Auf dem Foto war kein Barcode zu erkennen. Versuche es schärfer und mit etwas mehr Abstand.");
 }
 
-function neuesProdukt() { warnung = null; starteKamera(); }
+function neuesProdukt() { warnung = null; fotos = []; starteKamera(); }
 el("start").addEventListener("click", neuesProdukt);
 el("nochmalBarcode").addEventListener("click", neuesProdukt);
 el("stopp").addEventListener("click", () => { durchgang++; stoppeKamera(); melde(""); });
@@ -319,16 +339,15 @@ document.addEventListener("visibilitychange", () => {
 let anderesProdukt = false;
 function waehleListenfoto(eingabe, neu) { anderesProdukt = neu; starteLeser(); el(eingabe).click(); }
 el("listenfoto").addEventListener("click", () => waehleListenfoto("listendatei", true));
-el("nochmal").addEventListener("click", () => waehleListenfoto("listendatei", true));
 el("mediathek").addEventListener("click", () => waehleListenfoto("mediathekdatei", true));
-el("listenfoto2").addEventListener("click", () => waehleListenfoto("listendatei", false));
 el("barcodefoto").addEventListener("click", () => el("barcodedatei").click());
 for (const [id, pruefung] of [["listendatei", pruefeListenfoto], ["mediathekdatei", pruefeListenfoto], ["barcodedatei", pruefeBarcodefoto]]) {
   el(id).addEventListener("change", () => {
     const datei = el(id).files[0];
     el(id).value = "";
     if (!datei) return;
-    if (pruefung === pruefeListenfoto && anderesProdukt) warnung = null;
+    if (pruefung === pruefeListenfoto && anderesProdukt) { warnung = null; fotos = []; }
+    if (pruefung === pruefeBarcodefoto) fotos = [];
     pruefung(datei);
   });
 }
@@ -340,6 +359,7 @@ el("formular").addEventListener("submit", (ereignis) => {
     stoppeKamera();
     return zeigeStart("Diese Nummer stimmt nicht. Bitte prüfe die Ziffern. Es müssen 8, 12 oder 13 sein.");
   }
+  fotos = [];
   el("nummer").blur();
   el("nummer").value = "";
   pruefe(nummer);

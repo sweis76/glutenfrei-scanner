@@ -5,7 +5,6 @@ if (typeof require !== "undefined") Object.assign(globalThis, require("./regeln.
 // Diese Wörter bedeuten sicher Gluten. Weizenstärke kann glutenfrei verarbeitet sein, sie zählt als "möglich".
 const SICHER = /we[il1|]zen(?!st[äa]rke)|roggen|gerste|dinkel|gr[uü]nkern|\bemmer\b|einkorn|kamut|khorasan|triticale|seitan|bulgur|couscous|\bwheat(?! starch)|barley|\brye\b|\bspelt|froment|\bbl[eé]\b|\borge\b|seigle|[eé]peautre|frumento|\btrigo\b|tarwe|gluten/gi;
 const SICHER_WORT = new RegExp(SICHER.source + "|malz", "i");
-const SPUREN = /\b(kann|können|könnte)\b[^.]{0,80}?(spuren|enthalten)|\bspuren\b|\btraces?\b|\bmay contain\b|\bpeut contenir\b/i;
 
 // Lesefehler: Wörter, die einem Getreide bis auf einen Buchstaben gleichen, zum Beispiel "Weizcn".
 const GETREIDE = ["weizen", "roggen", "gerste", "dinkel", "gluten", "hafer"];
@@ -40,6 +39,17 @@ function klingtNachNebentext(satz) {
   return lang.filter((w) => BEKANNT.test(w)).length < Math.max(1, lang.length * 0.25);
 }
 
+// "Begleiter von Pasta", "passt zu Brot": Was man dazu isst, ist nicht im Produkt.
+const DAZU = /\b(begleite[rnt]*|pass(?:t|en|end)|harmonier\w*|empfehl\w*|empfohlen|schmeckt|ideal\w*|perfekt\w*|hervorragend|genie(?:ß|ss)en|serviervorschlag)\b[^.!:]{0,80}\b(zu[mr]?|von|für|mit|bei)\b[^.!:]{0,80}$/i;
+
+// Ist das Etikett sicher ein Wein? Dafür müssen Alkoholgehalt, Sulfite und ein Weinwort zu lesen sein.
+// Bei den Sulfiten stünde auch Gluten, falls es enthalten wäre. Ist diese Stelle nicht lesbar, bleibt es bei "unklar".
+const WEINWORT = /\b(?:wein|rotwein|wei(?:ß|ss)wein|ros[eé]wein|qualit[aä]tswein|landwein|pr[aä]dikatswein|perlwein|schaumwein|sekt|weingut|winzer\w*|vino|vin|wine|spumante|prosecco|champagne|cr[eé]mant|cava|riesling|m[uü]ller-thurgau|silvaner|grauburgunder|wei(?:ß|ss)burgunder|sp[aä]tburgunder|dornfelder|lemberger|trollinger|chardonnay|sauvignon|merlot|primitivo|pinot|syrah|shiraz|tempranillo|sangiovese|chianti|rioja|bordeaux|indicazione geografica|denominazione|denominaci[oó]n|appellation)\b/i;
+function istWein(text) {
+  const alkohol = [...text.matchAll(/(\d{1,2})(?:[.,]\d)?\s*%\s*vol/gi)].map((t) => Number(t[1]));
+  return alkohol.length > 0 && alkohol.every((a) => a >= 6 && a <= 15) && /\bs[uo]l(?:f|ph)?it/i.test(text) && WEINWORT.test(text) && !KEIN_WEIN.test(text);
+}
+
 // Macht den Text lesbar: getrennte Wörter zusammensetzen, Unterstriche und Zeilenumbrüche entfernen.
 function glaette(text) {
   return String(text).normalize("NFC").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[_\u00ad]/g, "")
@@ -52,8 +62,9 @@ const ohneAkzente = (text) => text.replace(/[À-ſ]/g, (z) => /[äöüß]/i.test
 // Zerlegt den Text in Stücke. art: "gluten", "moeglich", "frei" (Hafer, bei dem "glutenfrei" steht) oder "" für normalen Text.
 // ausFoto: auch Wörter markieren, die wie ein falsch gelesenes Getreide aussehen.
 // listenende: dahinter zählen ungenaue und verlesene Wörter nicht mehr, wenn der Satz nach Adresse oder Werbung klingt
+// ohneListe: im ganzen Text zählen ungenaue Wörter nicht, wenn sie nur sagen, wozu das Produkt passt
 // alsGlutenfreiAusgewiesen: ungenaue Wörter wie "Mehl" oder "Cerealien" nicht mehr markieren
-function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false, listenende = Infinity } = {}) {
+function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false, listenende = Infinity, ohneListe = false } = {}) {
   const text = glaette(roh);
   // Harmlose Ausdrücke wie "Buchweizen" durch gleich viele Punkte ersetzen, damit die Stellen stimmen
   let suche = ausFoto ? ohneAkzente(text) : text;
@@ -79,7 +90,7 @@ function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false, list
     while (bis < text.length && /[a-zäöüß]/i.test(suche[bis])) bis++;
     for (let i = von; i < bis; i++) if (art[i] !== "gluten") art[i] = a;
   };
-  const istNebentext = (ort) => ort >= listenende && klingtNachNebentext(suche.slice(Math.max(listenende, suche.lastIndexOf(".", ort) + 1)).split(".")[0]);
+  const istNebentext = (ort) => (ort >= listenende || ohneListe) && DAZU.test(suche.slice(Math.max(0, ort - 180), ort)) || ort >= listenende && klingtNachNebentext(suche.slice(Math.max(listenende, suche.lastIndexOf(".", ort) + 1)).split(".")[0]);
   const alle = (ausdruck, a, ueberall = true) => {
     for (const t of suche.matchAll(new RegExp(ausdruck.source, "gi"))) if (ueberall || !istNebentext(t.index)) setze(t.index, t.index + t[0].length, a);
   };
@@ -146,7 +157,7 @@ function angabeIn(davor) {
 const REZEPT = /zutaten\s+für\b|zubereitung|backzeit|umluft|unterhitze/i;
 function findeListe(text) {
   // Auch verlesen: "Žutaten", "Zutater", "Zulaten", "Zuten:"
-  const treffer = [...ohneAkzente(text).matchAll(/zutat(en)?\b|\bzu[tl]at[eo][nrm]\b|\bzuten\s*:|ingredients/gi)].filter((t) => {
+  const treffer = [...ohneAkzente(text).matchAll(/zutat(en)?(?:liste|verzeichnis)?\b|\bzu[tl]at[eo][nrm]\b|\bzuten\s*:|ingredients/gi)].filter((t) => {
     const vorher = text.slice(Math.max(0, t.index - 14), t.index), nachher = text.slice(t.index + t[0].length, t.index + t[0].length + 16);
     return !/^\s*(für|zum|unterr|verm|verr|misch|geben|gut )/i.test(nachher) && !/(teig|restlichen?|weiteren?|übrigen?|alle|trockenen?)\s*$/i.test(vorher);
   });
@@ -218,7 +229,7 @@ function kuerze(stuecke, text, ende) {
 //   gelesen   { text, woerter } aus foto.js
 //   warnung   Hinweis auf Gluten aus einem vorherigen Barcode-Scan oder null
 //   angabe    auf der Packung steht "glutenfrei" zum ganzen Produkt
-function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = false } = {}) {
+function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = false, keinWein = false } = {}) {
   const ganz = glaette(gelesen.text);
   const anfang = findeListe(ganz);
   const text = anfang < 0 ? ganz : ganz.slice(anfang);
@@ -232,12 +243,25 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   ende = findeSatzNachListe(text, ende, gelesen.woerter);
   // Bricht die Liste ohne Satzzeichen ab, könnte sie dahinter weitergehen. Dann zählt alles.
   const listenende = anfang >= 0 && /[.*)\]]\s*$/.test(text.slice(0, ende)) ? ende : Infinity;
-  const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe, listenende });
-  const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, mitUeberschrift: anfang >= 0, stuecke: anfang < 0 ? stuecke : kuerze(stuecke, text, ende) });
+  const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe, listenende, ohneListe: anfang < 0 });
+  const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, mitUeberschrift: anfang >= 0, abgeschnitten, stuecke: anfang < 0 ? stuecke : kuerze(stuecke, text, ende) });
   const fund = (...gruende) => ({ ...antwort("unklar", ...gruende), fund: true }); // unklar wegen eines Hinweises auf Gluten
   const sicher = stuecke.filter((s) => s.art === "gluten");
   const spuren = stuecke.filter((s) => s.spur && s.art);
   let moeglich = stuecke.filter((s) => s.art === "moeglich");
+  const ausSpuren = moeglich.every((s) => s.spur), freierHafer = stuecke.some((s) => s.art === "frei");
+  const verdacht = moeglich.filter((s) => !s.spur);
+
+  // Wie gut war die Liste zu lesen?
+  const liste = text.slice(0, ende);
+  const langeWoerter = (liste.match(/[a-zäöüß]{4,}/gi) || []);
+  const inListe = gelesen.woerter.filter((w) => liste.includes(w.text));
+  const sicherheit = leseSicherheit(inListe.length ? inListe : gelesen.woerter); // nur die Liste zählt, nicht verschnörkelte Logos
+  const bekannt = langeWoerter.filter((w) => BEKANNT.test(w) || FUELLWORT.test(w)).length;
+  const lesbar = anfang >= 0 && bekannt >= 1 && bekannt / langeWoerter.length >= 0.3 && sicherheit >= 60;
+  // Endet das Foto direkt unter der Liste, kann dort noch etwas stehen, auch wenn das letzte Zeichen wie ein Punkt aussieht.
+  const amRand = (gelesen.liste?.amRand ?? []).map((zeile) => glaette(zeile).replace(/[-¬]$/, "")).filter((zeile) => liste.includes(zeile));
+  const abgeschnitten = amRand.join(" ").length > 0.4 * liste.length ? "seite" : gelesen.liste?.unten && (!/[.*)\]]\s*$/.test(liste) || text.length - ende < 15) ? "unten" : null;
 
   // Ohne Zutatenliste wird der Text nicht angezeigt. Er wäre nur verwirrend, Funde stehen in den Gründen.
   const ohneListe = (...gruende) => ({ ...antwort("unklar", ...gruende), ohneListe: true });
@@ -252,15 +276,29 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   if (sicher.length && (angabe || /gluten[\s-]?frei\b/i.test(ganz)))
     return fund("Auf dem Foto steht „glutenfrei“ und zugleich glutenhaltiges Getreide.", `Gefunden: ${kommaListe(sicher)}.`);
   if (sicher.length) return antwort("gluten", `${anfang < 0 ? "Auf dem Foto" : "In der Zutatenliste"} steht: ${kommaListe(sicher)}.`);
+
+  // Normaler Hafer und reine Spurenhinweise sind klare Fälle und bekommen ein eigenes Ergebnis.
+  // Steht irgendwo "glutenfrei" oder etwas Verdächtiges vor der Liste, bleibt es bei "unklar".
+  const eindeutig = anfang >= 0 && !davor && !angabe && !freierHafer && !/gluten[\s-]?fr/i.test(ganz);
+  let ort = 0;
+  const hafer = stuecke.filter((s) => (ort += s.text.length) - s.text.length < ende && s.art === "moeglich" && !s.spur && HAFER.test(s.text));
+  const spurenHinweis = spuren.length ? [`Hinweis auf Spuren: ${kommaListe(spuren)}.`] : [];
+  if (eindeutig && hafer.length) {
+    const andere = verdacht.filter((s) => !HAFER.test(s.text));
+    return { ...antwort("normalhafer", `In der Zutatenliste steht: ${kommaListe(hafer)}.`, ...spurenHinweis,
+      ...(andere.length ? [`Das kann auch auf Gluten hinweisen: ${kommaListe(andere)}.`] : []), ...(warnung ? [warnung] : [])), fund: true };
+  }
+  if (eindeutig && spuren.length && ausSpuren && lesbar) return { ...antwort("spuren", `Im Hinweis auf Spuren steht: ${kommaListe(spuren)}.`,
+    abgeschnitten || gelesen.unvollstaendig || liste.includes("[…]") || sicherheit < 90 ? "Die Liste war nicht vollständig zu lesen. Prüfe sie auf der Packung." : "In den Zutaten selbst wurde kein Gluten gefunden.",
+    ...(warnung ? [warnung] : [])), fund: true };
   if (warnung) return antwort("unklar", "Auf dem Foto steht kein Gluten, die Datenbank warnt aber.", warnung);
-  if (spuren.length) return fund(`Möglicherweise Spuren: ${kommaListe(spuren)}.`);
+  if (spuren.length) return { ...fund(`Möglicherweise Spuren: ${kommaListe(spuren)}.`, ...(verdacht.length ? [`Das kann auch auf Gluten hinweisen: ${kommaListe(verdacht)}.`] : [])), nurSpuren: !verdacht.length && !davor };
 
   if (davor) return fund(`Außerhalb der Zutatenliste steht „${davor}“.`);
 
   // Ist das ganze Produkt als glutenfrei ausgewiesen, gilt das auch für Hafer und Weizenstärke darin.
   const hinweise = [];
   const haferHinweis = "Enthält Hafer. Auch glutenfreien Hafer vertragen nicht alle mit Zöliakie. Frag im Zweifel deinen Arzt.";
-  const freierHafer = stuecke.some((s) => s.art === "frei");
   if (freierHafer) hinweise.push("Beim Hafer in der Liste steht „glutenfrei“.", haferHinweis);
   if (angabe) {
     const istHafer = (s) => /ha[fv]er|ho[fv]er|\boats?\b|avoine|avena/i.test(s.text);
@@ -274,18 +312,14 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   }
   if (moeglich.length) return fund(`Das kann auf Gluten hinweisen: ${kommaListe(moeglich)}.`);
 
+  if (anfang < 0 && !keinWein && istWein(ganz)) return { ...antwort("wein", ...WEIN_GRUENDE), ohneListe: true };
   if (anfang < 0) return ohneListe("Auf dem Foto ist keine Zutatenliste zu erkennen.", ...findeNameGlutenfrei(ganz, gelesen.woerter), "Sie steht meist auf der Rückseite. Fotografiere sie ganz, ab dem Wort „Zutaten“.");
-  const liste = text.slice(0, ende);
-  const woerter = (liste.match(/[a-zäöüß]{4,}/gi) || []);
-  const inListe = gelesen.woerter.filter((w) => liste.includes(w.text));
-  const sicherheit = leseSicherheit(inListe.length ? inListe : gelesen.woerter); // nur die Liste zählt, nicht verschnörkelte Logos
-  const bekannt = woerter.filter((w) => BEKANNT.test(w) || FUELLWORT.test(w)).length;
-  if (bekannt < 1 || bekannt / woerter.length < 0.3 || sicherheit < 60)
+  if (!lesbar)
     return antwort("unklar", "Die Zutatenliste war schlecht zu lesen.", "Versuche es mit mehr Licht, geradem Blick und etwas Abstand.");
   // Nachfragen nur, wenn Wörter unsicher gelesen wurden, eine Zeile fehlt ("[…]") oder die Liste sehr kurz ist
   const unsichereWoerter = gelesen.woerter.some((w) => w.sicher < 75 && /[a-zäöüß]{4,}/i.test(w.text) && liste.includes(w.text));
-  const unsicher = gelesen.unvollstaendig || unsichereWoerter || liste.includes("[…]") || sicherheit < 90
-    || (bekannt < 3 && !(liste.trim().endsWith(".") && sicherheit >= 95 && bekannt >= woerter.length - 1)); // "Zutaten: Mais, Salz." ist kurz, aber vollständig
+  const unsicher = gelesen.unvollstaendig || abgeschnitten || unsichereWoerter || liste.includes("[…]") || sicherheit < 90
+    || (bekannt < 3 && !(liste.trim().endsWith(".") && sicherheit >= 95 && bekannt >= langeWoerter.length - 1)); // "Zutaten: Mais, Salz." ist kurz, aber vollständig
   if (angabe) return antwort("packung", "In der gelesenen Liste steht kein Widerspruch dazu.",
     ...(unsicher && !bestaetigt ? ["Ein Teil der Liste war schwer zu lesen. Schau dort auf die Packung."] : []), ...hinweise);
   if (unsicher && !bestaetigt) return antwort("pruefen", "Auf dem Foto wurde kein Gluten gefunden. Ein Teil der Liste war aber schwer zu lesen.", ...hinweise);
@@ -296,16 +330,72 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
 
 // Bewertet mehrere Lesedurchgänge desselben Fotos. Der vorsichtigste Fund zählt.
 //   bestaetigt   der Nutzer hat den gelesenen Text mit der Packung verglichen
-function bewerteFotos(durchgaenge, { warnung = null, bestaetigt = false } = {}) {
+function bewerteFotos(durchgaenge, { warnung = null, bestaetigt = false, keinWein = false } = {}) {
+  keinWein ||= durchgaenge.some((g) => KEIN_WEIN.test(glaette(g.text)));
   const angabe = durchgaenge.some((g) => findeAngabeGlutenfrei(g.text));
-  const alle = durchgaenge.map((g) => ({ ...bewerteFoto(g, { warnung, bestaetigt, angabe }), lesbar: leseSicherheit(g.woerter) }));
+  const alle = durchgaenge.map((g) => ({ ...bewerteFoto(g, { warnung, bestaetigt, angabe, keinWein }), lesbar: leseSicherheit(g.woerter) }));
   alle.sort((a, b) => b.lesbar - a.lesbar);
   const suche = (pruefung) => alle.find(pruefung);
   const bestes = suche((e) => e.ergebnis !== "unklar") || alle[0];
   // Hinweise wie der auf Hafer sollen auch erscheinen, wenn nur ein Durchgang das Wort gelesen hat.
   if (bestes.ergebnis === "packung")
     bestes.gruende = [...new Set(alle.filter((e) => e.ergebnis === bestes.ergebnis).flatMap((e) => e.gruende))];
-  return suche((e) => e.ergebnis === "gluten") || suche((e) => e.fund) || bestes;
+  return suche((e) => e.ergebnis === "gluten") || suche((e) => e.ergebnis === "normalhafer") || suche((e) => e.fund && e.ergebnis === "unklar" && !e.nurSpuren)
+    || suche((e) => e.ergebnis === "spuren") || suche((e) => e.fund) || bestes;
+}
+
+// --- Mehrere Fotos derselben Zutatenliste ---
+
+// Setzt zwei Lesungen zusammen, wenn das zweite Foto dort weitergeht, wo das erste aufhört.
+// Mindestens drei Wörter hintereinander müssen auf beiden Fotos stehen, sonst könnte dazwischen etwas fehlen.
+function setzeZusammen(oben, unten) {
+  const roh = String(oben.text), start = findeListe(roh);
+  if (start < 0) return null;
+  const luecke = roh.indexOf("\n\n", start), bis = luecke < 0 ? roh.length : luecke;
+  const zerlege = (text, ab = 0) => [...text.matchAll(/[a-zäöüß]{3,}/gi)].map((t) => ({ wort: t[0].toLowerCase(), ende: ab + t.index + t[0].length }));
+  const a = zerlege(roh.slice(start, bis), start), b = zerlege(String(unten.text));
+  // Die letzten Wörter des ersten Fotos sind oft angeschnitten, bis zu vier dürfen übrig bleiben
+  for (let i = a.length - 1; i >= Math.max(2, a.length - 5); i--) for (let j = b.length - 1; j >= 2; j--) {
+    if (![0, 1, 2].every((k) => a[i - k].wort === b[j - k].wort)) continue;
+    const text = roh.slice(0, a[i].ende) + unten.text.slice(b[j].ende);
+    return { text, woerter: [...oben.woerter, ...unten.woerter], liste: { unten: unten.liste?.unten, amRand: [...(oben.liste?.amRand ?? []), ...(unten.liste?.amRand ?? [])] } };
+  }
+  return null;
+}
+
+// Bewertet ein oder mehrere Fotos desselben Produkts. Ein Fund auf einem der Fotos zählt immer.
+//   fotos   je Foto die Lesedurchgänge aus foto.js
+function bewerteFotoReihe(fotos, optionen = {}) {
+  if (fotos.length === 1) return bewerteFotos(fotos[0], optionen);
+  optionen = { ...optionen, keinWein: fotos.flat().some((g) => KEIN_WEIN.test(glaette(g.text))) };
+  let ganzes = fotos[0];
+  for (const foto of fotos.slice(1)) {
+    const paare = ganzes.flatMap((a) => foto.flatMap((b) => [setzeZusammen(a, b), setzeZusammen(b, a)])).filter(Boolean);
+    ganzes = paare.length ? paare : foto;
+  }
+  const alle = [bewerteFotos(ganzes, optionen), ...[...fotos].reverse().map((f) => bewerteFotos(f, optionen))];
+  const suche = (...arten) => alle.find((e) => arten.includes(e.ergebnis));
+  return suche("gluten") || suche("normalhafer") || alle.find((e) => e.fund && e.ergebnis === "unklar" && !e.nurSpuren) || suche("spuren") || alle.find((e) => e.fund)
+    || suche("keine", "packung", "hafer", "wein") || suche("pruefen") || alle[0];
+}
+
+// Lag es am Foto, dass kein klares Ergebnis herauskam? Dann sagt die App, was beim nächsten Foto besser geht.
+function findeFotofehler(durchgaenge, { ergebnis, fund, ohneListe, abgeschnitten }) {
+  if (!["unklar", "pruefen"].includes(ergebnis) || (fund && ergebnis === "unklar")) return null;
+  const [erster] = durchgaenge, bester = erster.liste?.gefunden ? durchgaenge[durchgaenge.length - 1] : erster; // der zweite Blick zeigt die Liste genauer
+  if (durchgaenge.ersatz) return null; // die Ersatz-Texterkennung misst das nicht
+  const zuKlein = bester.liste?.schrift < 24;
+  const unscharf = bester.liste?.schaerfe < 0.16 || (!erster.liste?.gefunden && erster.unlesbar >= 5);
+  if (!glaette(erster.text)) return { titel: "Kein Text zu erkennen", rat: "Geh näher an die Zutatenliste heran und halte das Handy ruhig." };
+  if (unscharf && zuKlein) return { titel: "Schrift zu klein", rat: "Geh näher heran, bis die Zutatenliste das Bild ausfüllt." };
+  if (unscharf) return { titel: "Foto ist unscharf", rat: "Halte das Handy ruhig und tippe vor dem Auslösen auf die Zutatenliste. Zu nah wird es auch unscharf." };
+  if (abgeschnitten === "seite") return { titel: "Liste abgeschnitten", rat: "Die Zutatenliste reicht bis an den Rand des Fotos. Fotografiere sie noch einmal in voller Breite." };
+  if (abgeschnitten === "unten" && ergebnis === "pruefen") return { titel: "Liste abgeschnitten", rat: "Das Foto endet direkt unter der Liste, dort kann noch etwas stehen. Fotografiere den Rest und lass ein paar Zeilen doppelt mit drauf. Die App setzt beide Fotos zusammen." };
+  // Ein Textblock voller Zutaten, aber ohne das Wort "Zutaten"
+  const wieListe = (block) => (block.match(/,/g) || []).length >= 4 && zaehleBekannte(block) >= 5 && zaehleBekannte(block) >= 0.5 * (block.match(/[a-zäöüß]{4,}/gi) || []).length;
+  if (ohneListe && erster.text.split(/\n\s*\n/).some((block) => wieListe(glaette(block))))
+    return { titel: "Anfang der Liste fehlt", rat: "Fotografiere auch den Teil mit dem Wort „Zutaten“ und lass ein paar Zeilen doppelt mit drauf. Die App setzt beide Fotos zusammen." };
+  return null;
 }
 
 const zaehleBekannte = (text) => (glaette(text).match(/[a-zäöüß]{4,}/gi) || []).filter((w) => BEKANNT.test(w)).length;
@@ -315,4 +405,4 @@ function leseSicherheit(woerter) {
   return lang.length ? lang.reduce((s, w) => s + w.sicher, 0) / lang.length : 0;
 }
 
-if (typeof module !== "undefined") module.exports = { markiere, bewerteFoto, bewerteFotos, findeAngabeGlutenfrei, glaette, klingtNachGetreide, leseSicherheit };
+if (typeof module !== "undefined") module.exports = { markiere, bewerteFoto, bewerteFotos, bewerteFotoReihe, findeFotofehler, findeAngabeGlutenfrei, glaette, klingtNachGetreide, leseSicherheit };

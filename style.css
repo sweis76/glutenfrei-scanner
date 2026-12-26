@@ -59,13 +59,13 @@ textarea{display:block;width:100%;margin-bottom:12px;padding:14px 16px;font:inhe
 /* Ergebnis: eine Karte, darin farbig das Urteil */
 #urteil{padding:26px 22px 24px;border-radius:30px 30px 0 0;color:#fff}
 #zeichen{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:rgb(255 255 255/.18);font:700 32px/1 var(--rund)}
-.unklar #zeichen{background:rgb(36 28 0/.12)}
+.unklar #zeichen,.spuren #zeichen,.normalhafer #zeichen{background:rgb(36 28 0/.12)}
 #urteil h2{margin:16px 0 8px;font:750 34px/1.08 var(--rund);letter-spacing:-.02em;hyphens:manual;text-wrap:balance}
 #urteil p{margin:0;font-size:18px;line-height:1.42}
-.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil{background:#ffd043;color:#241c00}
-.keine #urteil,.packung #urteil,.hafer #urteil{background:#1d4f91}
-.pruefen #urteil,.frage #urteil,.fehler #urteil{background:#574a68}
-.keine #urteil h2,.packung #urteil h2,.hafer #urteil h2{font-size:29px}
+.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil,.spuren #urteil,.normalhafer #urteil{background:#ffd043;color:#241c00}
+.keine #urteil,.packung #urteil,.hafer #urteil,.wein #urteil{background:#1d4f91}
+.pruefen #urteil,.foto #urteil,.frage #urteil,.fehler #urteil{background:#574a68}
+.keine #urteil h2,.packung #urteil h2,.hafer #urteil h2,.wein #urteil h2,.spuren #urteil h2,.normalhafer #urteil h2{font-size:29px}
 #details{padding:20px 22px;border-radius:0 0 30px 30px;background:var(--karte);box-shadow:var(--schatten);overflow-wrap:anywhere}
 #produkt{margin:0;font:650 19px/1.3 var(--rund)}
 #gruende{display:grid;gap:8px;list-style:none;padding:0;margin:12px 0 0}

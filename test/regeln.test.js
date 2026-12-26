@@ -16,7 +16,7 @@ c('fuehrende null',{code:'012345678905'},'glutenfrei','0012345678905');
 t('pruefziffer',()=>{a.equal(pruefeBarcode('3017620422003'),'3017620422003');a.equal(pruefeBarcode('3017620422004'),null);a.equal(pruefeBarcode('012345678905'),'0012345678905');a.equal(pruefeBarcode('12'),null);a.equal(pruefeBarcode('4 000417 025005'),N)});
 c('nicht gf',{ingredients_text:'Reis. Nicht glutenfrei'},'unklar');
 const o={labels_tags:[]};
-c('keine: spuren',{...o,traces_tags:['en:gluten']},'unklar');
+c('keine: spuren',{...o,traces_tags:['en:gluten']},'spuren');
 c('keine: ohne zutaten',{...o,ingredients_text:''},'unklar');
 c('keine: fremde sprache',{...o,lang:'pl',ingredients_text:'pszenica'},'unklar');
 c('keine: unlesbar',{...o,unknown_ingredients_n:2},'unklar');
@@ -41,14 +41,14 @@ c('selbst: spuren hinten',u(T+'. Kann Spuren von Glten enthalten'),'unklar');
 c('selbst: zwei listen',u(T+' Zutaten: Salz'),'unklar');
 c('selbst: nur ziffern',u('4 001686 322840'),'unklar');
 c('selbst: allergen zaehlt',u(T,{allergens_tags:['en:gluten']}),'gluten');
-c('selbst: spuren-tag zaehlt',u(T,{traces_tags:['en:gluten']}),'unklar');
+c('selbst: spuren-tag zaehlt',u(T,{traces_tags:['en:gluten']}),'spuren');
 c('keine: name crisp',{...o,product_name:'Riegel mit Crisp'},'unklar');
 // Glutenfreier Hafer nach dem Barcode-Scan
 const M='Vollkorn-Haferflocken glutenfrei (66%), Zucker, Kakaomasse, Maisgrieß, Quinoamehl, Reismehl, Speisesalz. Hinweis für Allergiker: Kann weitere Schalenfrüchte und Erdnuss enthalten.';
 const H={...o,ingredients_text:M,product_name:'Hafer-Musli',ingredients_tags:['en:oat-flakes','en:sugar'],categories_tags:['en:breakfast-cereals','en:mueslis'],ingredients_n:9};
 c('hafer: koelln',H,'hafer');c('hafer: als kursiv',{...H,ingredients_text:'_Hafer_flocken (glutenfrei), Zucker, Salz'},'hafer');
 c('hafer: davor',{...H,ingredients_text:'glutenfreie Vollkorn-Haferflocken, Zucker'},'hafer');
-c('hafer: nicht frei',{...H,ingredients_text:'Haferflocken, Zucker'},'unklar');
+c('hafer: nicht frei',{...H,ingredients_text:'Haferflocken, Zucker'},'normalhafer');
 c('hafer: nur einer frei',{...H,ingredients_text:'Haferflocken glutenfrei, Haferkleie, Zucker'},'unklar');
 c('hafer: mit weizen',{...H,ingredients_text:'Haferflocken glutenfrei, Weizenmehl'},'unklar');
 c('hafer: mit weizen-tag',{...H,ingredients_tags:['en:oat-flakes','en:wheat']},'gluten');
@@ -70,3 +70,13 @@ t("glutenfreier Hafer verdeckt kein anderes Getreide", () => {
     a.ok(["gluten", "unklar"].includes(r.ergebnis), liste + ": " + r.ergebnis);
   }
 });
+
+// v18
+c('spuren und paniermehl',{...o,traces_tags:['en:gluten'],ingredients_text:'Pute, Paniermehl'},'unklar');
+c('spuren im text',{...o,ingredients_text:'Mais, Salz. Kann Spuren von Weizen enthalten.'},'spuren');
+c('spuren im text und weizen',{...o,ingredients_text:'Mais, Weizenmehl. Kann Spuren von Weizen enthalten.'},'unklar');
+c('spuren, liste unlesbar',{...o,traces_tags:['en:gluten'],unknown_ingredients_n:2},'unklar');
+c('hafer und gerste im text',{...H,ingredients_text:'Haferflocken, Gerstenmalz'},'unklar');
+const W={...o,ingredients_text:'',ingredients_tags:[],product_name:'Primitivo',categories_tags:['en:alcoholic-beverages','en:wines','en:red-wines']};
+c('wein',W,'wein');c('wein: aromatisiert',{...W,categories_tags:[...W.categories_tags,'en:aromatized-wines','en:flavored-wines']},'unklar');
+c('wein: gluehwein',{...W,product_name:'Glühwein'},'unklar');c('wein: spuren',{...W,traces_tags:['en:gluten']},'unklar');c('wein: gluten',{...W,allergens_tags:['en:gluten']},'gluten');

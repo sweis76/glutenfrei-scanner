@@ -155,6 +155,7 @@ async function leseZeile({ zeichen: modell, alphabet }, { daten, breite, hoehe }
     eingabe[n + z] = g / teiler - 1;
     eingabe[2 * n + z] = r / teiler - 1;
   }
+  const schaerfe = messeSchaerfe(eingabe.subarray(n, 2 * n), voll, laenge);
   const ausgabe = Object.values(await modell.run({ x: new ort.Tensor("float32", eingabe, [1, 3, ZEILENHOEHE, voll]) }))[0];
   const [, schritte, anzahl] = ausgabe.dims, werte = ausgabe.data;
   let text = "", summe = 0, gezaehlt = 0, vorher = 0;
@@ -165,7 +166,23 @@ async function leseZeile({ zeichen: modell, alphabet }, { daten, breite, hoehe }
     vorher = bester;
   }
   ausgabe.dispose?.();
-  return { text: text.trim(), sicher: gezaehlt ? summe / gezaehlt : 0 };
+  return { text: text.trim(), sicher: gezaehlt ? summe / gezaehlt : 0, schaerfe };
+}
+
+// Wie steil sind die Kanten der Buchstaben? Der stärkste Helligkeitssprung zwischen Nachbarpunkten, geteilt durch den Kontrast der Zeile.
+// Alle Zeilen sind hier gleich hoch. Zu kleine Schrift gilt deshalb ebenso als unscharf wie ein verwackeltes Foto.
+function messeSchaerfe(werte, breite, bis) {
+  const hell = new Uint32Array(256), sprung = new Uint32Array(256);
+  let anzahl = 0;
+  for (let y = 8; y < ZEILENHOEHE - 8; y++) for (let x = 1; x < bis; x++) {
+    const i = y * breite + x;
+    hell[Math.min(255, (werte[i] + 1) * 127.5) | 0]++;
+    sprung[Math.min(255, Math.abs(werte[i] - werte[i - 1]) * 127.5) | 0]++;
+    anzahl++;
+  }
+  const stelle = (haeufig, anteil) => { let k = 0; for (let summe = haeufig[0]; summe < anteil * anzahl && k < 255;) summe += haeufig[++k]; return k; };
+  const kontrast = stelle(hell, 0.97) - stelle(hell, 0.03);
+  return kontrast < 12 ? 0 : stelle(sprung, 0.97) / kontrast;
 }
 
 // Stehen die Zeilen richtig herum oder auf dem Kopf? Die längsten in beide Richtungen lesen und vergleichen.
@@ -235,7 +252,7 @@ function ordne(stuecke, richtung) {
 // Wo auf dem Foto steht die Zutatenliste? Anteile von 0 bis 1, damit foto.js den Ausschnitt heranzoomen kann.
 // klar: alle Zeilen der Liste wurden sicher gelesen, ein zweiter Blick ist nicht nötig.
 function findeListenbereich(bloecke, { breite, hoehe }) {
-  const block = bloecke.find((b) => /zuta[a-z]{2,3}\b|ingredients/i.test(b.text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  const block = bloecke.find((b) => /zuta[a-z]{2,3}(?:liste|verzeichnis)?\b|ingredients/i.test(b.text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
   const teile = (block ? [block] : bloecke).flatMap((b) => b.teile);
   if (!teile.length) return null;
   const h = Math.max(...teile.map((t) => t.h));
@@ -248,7 +265,31 @@ function findeListenbereich(bloecke, { breite, hoehe }) {
   return {
     links: Math.max(0, x0 - rand) / breite, oben: Math.max(0, y0 - rand) / hoehe,
     rechts: Math.min(breite, x1 + rand) / breite, unten: Math.min(hoehe, y1 + rand) / hoehe,
+    ...messeGuete(teile, bloecke.flatMap((b) => b.teile), { breite, hoehe }),
     gefunden: Boolean(block), klar: Boolean(block) && teile.every((t) => t.text !== "[…]") && teile.reduce((summe, t) => summe + t.sicher * t.b, 0) / teile.reduce((summe, t) => summe + t.b, 0) >= 0.95,
+  };
+}
+
+// Taugt das Foto? schaerfe und schrift (Zeilenhöhe in Bildpunkten) sind mittlere Werte der Liste,
+// unten: der Text reicht bis an den unteren Bildrand. amRand: Text der Zeilen, die links oder rechts am Bildrand enden.
+function messeGuete(teile, alle, { breite, hoehe }) {
+  const lang = teile.filter((t) => t.b > 4 * t.h), zeilen = lang.length ? lang : teile;
+  const mitte = (werte) => werte.sort((a, b) => a - b)[werte.length >> 1];
+  const zumRand = (x, y, t) => Math.min(x, breite - x, y, hoehe - y) / t.h; // in Zeilenhöhen
+  const amEnde = (t, seite) => zumRand(t.x + seite * Math.cos(t.winkel) * t.b / 2, t.y + seite * Math.sin(t.winkel) * t.b / 2, t) < 0.1;
+  const tiefe = (t) => t.y * Math.cos(t.winkel) - t.x * Math.sin(t.winkel);
+  let letzte = zeilen.reduce((a, t) => (tiefe(t) > tiefe(a) ? t : a));
+  // Die letzten Zeilen landen manchmal in einem eigenen Block: gleich große Schrift direkt darunter gehört noch dazu
+  for (let naechste = letzte; naechste; ) {
+    letzte = naechste;
+    const quer = (t) => Math.abs((t.x - letzte.x) * Math.cos(letzte.winkel) + (t.y - letzte.y) * Math.sin(letzte.winkel));
+    naechste = alle.find((t) => tiefe(t) - tiefe(letzte) > 0.4 * letzte.h && tiefe(t) - tiefe(letzte) < 2.2 * letzte.h
+      && Math.max(t.h, letzte.h) < 1.5 * Math.min(t.h, letzte.h) && quer(t) < (t.b + letzte.b) / 2);
+  }
+  const unten = zumRand(letzte.x - Math.sin(letzte.winkel) * letzte.h / 2, letzte.y + Math.cos(letzte.winkel) * letzte.h / 2, letzte) < 1;
+  return {
+    schaerfe: mitte(zeilen.map((t) => t.schaerfe)), schrift: mitte(zeilen.map((t) => t.h)),
+    unten, amRand: zeilen.filter((t) => amEnde(t, -1) || amEnde(t, 1)).map((t) => t.text),
   };
 }
 
@@ -274,7 +315,7 @@ async function lies({ gross, klein }, melde) {
   const bloecke = [], gelesen = [];
   // Lange Zeilen dauern länger, darum zählt für den Anteil die Länge
   const arbeit = laenge(auswahl);
-  let zeile = 0, geschafft = 0;
+  let zeile = 0, geschafft = 0, unlesbar = 0;
   melde({ zeile, zeilen: auswahl.length, anteil: 0 });
   for (const [nr, gruppe] of gruppen.entries()) {
     if (!gruppe.length) continue;
@@ -287,18 +328,19 @@ async function lies({ gross, klein }, melde) {
         winkel += winkel > richtung ? -Math.PI / 2 : Math.PI / 2;
         k = { ...kasten, b: kasten.h, h: kasten.b };
       }
-      const { text, sicher } = await leseZeile(modelle, gross, k, winkel);
+      const { text, sicher, schaerfe } = await leseZeile(modelle, gross, k, winkel);
       geschafft += kasten.b / kasten.h;
+      if (sicher < 0.5 && k.b > 4 * k.h) unlesbar++;
       melde({ zeile: ++zeile, zeilen: auswahl.length, anteil: Math.min(1, geschafft / arbeit) });
-      if (text && sicher >= 0.5) stuecke.push({ ...k, winkel, text, sicher });
-      else if (text.length > 4 && k.b > 4 * k.h) stuecke.push({ ...k, winkel, text: "[…]", sicher }); // unlesbare Zeile sichtbar machen
+      if (text && sicher >= 0.5) stuecke.push({ ...k, winkel, text, sicher, schaerfe });
+      else if (text.length > 4 && k.b > 4 * k.h) stuecke.push({ ...k, winkel, text: "[…]", sicher, schaerfe }); // unlesbare Zeile sichtbar machen
     }
     bloecke.push(...ordne(stuecke, richtung));
     gelesen.push(...stuecke);
   }
   zeiten.push(performance.now());
   return {
-    text: bloecke.map((b) => b.text).join("\n\n"), liste: findeListenbereich(bloecke, gross),
+    text: bloecke.map((b) => b.text).join("\n\n"), liste: findeListenbereich(bloecke, gross), unlesbar,
     woerter: gelesen.flatMap((g) => g.text.split(/\s+/).map((text) => ({ text, sicher: g.sicher * 100 }))),
     zeiten: [zeiten[1] - zeiten[0], zeiten[2] - zeiten[1]].map(Math.round), zeilen: auswahl.length,
   };
