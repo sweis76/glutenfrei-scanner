@@ -1,64 +1,116 @@
-:root{color-scheme:light dark;--bg:light-dark(#fff,#14171c);--ink:light-dark(#15202b,#eef1f4);--leise:light-dark(#51606e,#a9b4bf);--linie:light-dark(#8493a1,#5d6a77);--knopf:light-dark(#15202b,#eef1f4);--knopftext:light-dark(#fff,#14171c)}
+/* Farben: Nachtviolett als Hausfarbe. Rot, Gelb, Blau und Grün bleiben allein den Ergebnissen vorbehalten. */
+:root{color-scheme:light dark;
+--grund:light-dark(#f5f2f8,#17111f);--karte:light-dark(#fff,#241b30);--ink:light-dark(#241833,#f3eefa);--leise:light-dark(#655a74,#b5a9c6);
+--linie:light-dark(#e2dbea,#3d3150);--knopf:light-dark(#4a2c73,#d9c4ff);--knopftext:light-dark(#fff,#241833);--hauch:light-dark(#ece4f7,#34264a);
+--nacht:#33204a;--mond:#f3ecff;
+--schatten:0 1px 2px light-dark(rgb(51 32 74/.06),transparent),0 12px 28px -14px light-dark(rgb(51 32 74/.25),transparent);
+--rund:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;
+--kamera:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.800-2.500h6.400L17 8h3a1.500 1.500 0 0 1 1.500 1.500v8A1.500 1.500 0 0 1 20 19H4a1.500 1.500 0 0 1-1.500-1.500v-8A1.500 1.500 0 0 1 4 8z"/><circle cx="12" cy="13.200" r="3.300"/></svg>');
+--barcode:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><path d="M4 6v12M8 6v12M11.500 6v12M16 6v12M20 6v12"/></svg>');
+--pfeil:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>')}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0 auto;max-width:520px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-h1{font-size:24px;line-height:1.1;margin:4px 0 14px}
-button{min-height:52px;padding:0 22px;border:0;border-radius:12px;background:var(--knopf);color:var(--knopftext);font-family:inherit;font-size:17px;font-weight:600;line-height:1.2;cursor:pointer}
-button.leise{width:100%;margin-top:10px;background:none;color:var(--ink);border:1px solid var(--linie)}
-:focus-visible{outline:3px solid #2f7de1;outline-offset:3px}
+html{background:var(--grund)}
+body{margin:0 auto;max-width:520px;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--grund);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+
+/* Kopf: kleiner Mond vor dem Namen */
+h1{display:flex;align-items:center;gap:10px;margin:6px 2px 16px;font:700 clamp(18px,5.6vw,21px)/1.2 var(--rund);letter-spacing:-.01em}
+h1::before{content:"";flex:none;width:34px;height:34px;border-radius:10px;background:url(symbol.svg) center/cover}
+
+/* Knöpfe */
+button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:0 22px;border:0;border-radius:18px;background:var(--knopf);color:var(--knopftext);font:650 17px/1.2 var(--rund);cursor:pointer;transition:transform .12s,opacity .12s;-webkit-tap-highlight-color:transparent}
+button:active{transform:scale(.98);opacity:.9}
+button.leise{width:100%;margin-top:12px;background:var(--hauch);color:var(--ink)}
+:focus-visible{outline:3px solid #9a6bf0;outline-offset:3px}
 #ergebnis:focus{outline:none}
-#sucher{position:relative;display:grid;place-items:center;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:#26323e}
-#sucher button{position:relative;background:#fff;color:#15202b}
+#start::before,#nochmalBarcode::before,#listenfoto2::before,#nochmal::before,#listenfoto::before,#barcodefoto::before,#mediathek::before{content:"";flex:none;width:24px;height:24px;background:currentColor;mask:var(--kamera) center/contain no-repeat;-webkit-mask:var(--kamera) center/contain no-repeat}
+#start::before,#nochmalBarcode::before,#barcodefoto::before{mask-image:var(--barcode);-webkit-mask-image:var(--barcode)}
+
+/* Startfläche: Nachthimmel mit Mond, die ganze Fläche ist der Knopf */
+#sucher{position:relative;isolation:isolate;display:grid;place-items:center;aspect-ratio:4/3;border-radius:30px;overflow:hidden;background:var(--nacht);box-shadow:var(--schatten)}
+#sucher:has(#listenfoto:not([hidden]))::after{content:"";position:absolute;z-index:-1;top:-12%;right:-6%;width:50%;aspect-ratio:1;border-radius:50%;box-shadow:inset clamp(30px,11vw,44px) clamp(-22px,-5vw,-14px) 0 0 var(--mond);transform:rotate(-14deg)}
+#listenfoto{position:absolute;inset:0;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:16px;padding:24px;border-radius:inherit;background:none;color:#fff;font-size:clamp(24px,7.4vw,29px);font-weight:700;letter-spacing:-.015em;line-height:1.12;text-align:left}
+#listenfoto::before{width:64px;height:64px;border-radius:22px;background:var(--kamera) center/34px no-repeat,var(--mond);mask:none;-webkit-mask:none}
+#listenfoto:focus-visible{outline-offset:-6px}
 video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#rahmen{position:absolute;inset:26% 9%;border:3px solid #fff;border-radius:12px}
-#meldung{min-height:1.5em;margin:10px 0;color:var(--leise)}
-#urteil{padding:24px 20px;border-radius:18px 18px 0 0;color:#fff}
-#urteil h2{font-size:34px;line-height:1.08;margin:8px 0;hyphens:manual}
-#urteil p{margin:0}
-#zeichen{display:grid;place-items:center;width:52px;height:52px;border:3px solid;border-radius:50%;font-size:30px;font-weight:700;line-height:1}
-.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil{background:#ffd043;color:#241c00}.pruefen #urteil{background:#46525e}.keine #urteil,.packung #urteil,.hafer #urteil{background:#1d4f91}.frage #urteil{background:#46525e}.fehler #urteil{background:#46525e}
-#details{padding:16px 20px;border:1px solid var(--linie);border-top:0;border-radius:0 0 18px 18px;overflow-wrap:anywhere}
-#produkt{margin:0;font-weight:650;font-size:19px}
-#gruende{padding-left:1.2em;margin:10px 0}
-#stand{margin:0 0 8px;color:var(--leise);font-size:15px}
+#rahmen{position:absolute;inset:26% 9%;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 999px rgb(23 17 31/.35)}
+#start{background:var(--karte)!important;box-shadow:var(--schatten);min-height:60px!important}
+#meldung{min-height:1.5em;margin:10px 4px;color:var(--leise)}
+#scanner:not(.arbeitet) #meldung:empty{min-height:0;margin:0 0 12px}
+
+/* Aufklappbare Zeilen */
+details{border-radius:20px;background:var(--karte);box-shadow:var(--schatten);padding:0 18px;margin-top:12px}
+details[open]{padding-bottom:18px}
+summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:12px 0;font-size:16px;font-weight:550;list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:20px;height:20px;background:var(--leise);mask:var(--pfeil) center/contain no-repeat;-webkit-mask:var(--pfeil) center/contain no-repeat;transition:transform .2s}
+details[open] summary::after{transform:rotate(180deg)}
+details button.leise{margin-top:0}
+details button.leise+button.leise{margin-top:10px}
+form{margin-top:18px}
+#textformular{margin-top:0}#textformular p{margin-top:0;color:var(--leise)}#textformular button{width:100%}
 label{display:block;font-weight:600;margin-bottom:8px}
 .zeile{display:flex;gap:10px}
-input#nummer{flex:1;min-height:52px;padding:0 14px;border:1px solid var(--linie);border-radius:12px;background:transparent;color:inherit;font-family:inherit;font-size:18px}
-footer{margin-top:30px;padding-top:16px;border-top:1px solid var(--linie);font-size:15px}
-summary{min-height:44px;padding:10px 0;cursor:pointer}
-a{color:inherit;display:inline-block;padding:4px 0}
-#rueckfrage{margin-top:14px}#rueckfrage button{flex:1}
+input#nummer,textarea{border:1px solid light-dark(#8d7fa0,#7d6d94);border-radius:16px;background:var(--grund);color:inherit}
+input#nummer{flex:1;min-height:54px;padding:0 16px;font:inherit;font-size:18px}
+textarea{display:block;width:100%;margin-bottom:12px;padding:14px 16px;font:inherit}
+::placeholder{color:var(--leise);opacity:1}
+
+/* Ergebnis: eine Karte, darin farbig das Urteil */
+#urteil{padding:26px 22px 24px;border-radius:30px 30px 0 0;color:#fff}
+#zeichen{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:rgb(255 255 255/.18);font:700 32px/1 var(--rund)}
+.unklar #zeichen{background:rgb(36 28 0/.12)}
+#urteil h2{margin:16px 0 8px;font:750 34px/1.08 var(--rund);letter-spacing:-.02em;hyphens:manual;text-wrap:balance}
+#urteil p{margin:0;font-size:18px;line-height:1.42}
+.glutenfrei #urteil{background:#17683a}.gluten #urteil{background:#a81e22}.unklar #urteil{background:#ffd043;color:#241c00}
+.keine #urteil,.packung #urteil,.hafer #urteil{background:#1d4f91}
+.pruefen #urteil,.frage #urteil,.fehler #urteil{background:#574a68}
+.keine #urteil h2,.packung #urteil h2,.hafer #urteil h2{font-size:29px}
+#details{padding:20px 22px;border-radius:0 0 30px 30px;background:var(--karte);box-shadow:var(--schatten);overflow-wrap:anywhere}
+#produkt{margin:0;font:650 19px/1.3 var(--rund)}
+#gruende{display:grid;gap:8px;list-style:none;padding:0;margin:12px 0 0}
+#gruende li{position:relative;padding-left:20px}
+#gruende li::before{content:"";position:absolute;left:3px;top:.58em;width:7px;height:7px;border-radius:50%;background:var(--leise)}
 #gruende:empty{display:none}
-.keine #urteil h2,.packung #urteil h2,.hafer #urteil h2{font-size:28px}
-#sucher:has(#listenfoto:not([hidden])){aspect-ratio:2/1}
-#listenfoto2{width:100%;margin-top:14px}#nochmalBarcode{margin-top:14px}
-form{margin-top:18px}
-#listenteil{border-top:1px solid var(--linie);margin:14px 0;padding-top:12px}
-h3{font-size:17px;margin:0 0 6px}
-#liste{margin:0 0 10px}
-#legende,#herkunft{margin:0 0 6px;font-size:15px;color:var(--leise)}
-#legende span{margin-right:14px}
-mark{border-radius:4px;padding:1px 4px;font-weight:700}
+#listenteil{margin:18px 0 0;padding:16px 18px;border-radius:20px;background:var(--grund)}
+h3{margin:0 0 6px;font:650 17px/1.3 var(--rund)}
+#liste{margin:0 0 12px;line-height:1.6}
+#legende,#herkunft{margin:0;font-size:15px;color:var(--leise)}
+#legende{margin-bottom:6px}
+#legende span{display:inline-block;margin-right:14px}
+mark{border-radius:6px;padding:1px 5px;font-weight:700;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 mark.gluten{background:#c4262b;color:#fff}
 mark.frei{background:#1d4f91;color:#fff}
 mark.moeglich{background:#ffd043;color:#241c00;text-decoration:underline}
-body.mitLeiste{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
-#leiste{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--linie)}
-#leiste button{display:block;width:100%;max-width:488px;margin:0 auto}
-textarea{display:block;width:100%;margin-bottom:10px;padding:12px 14px;border:1px solid var(--linie);border-radius:12px;background:transparent;color:inherit;font:inherit}
-#textformular{margin-top:6px}#textformular button{width:100%}
+#stand{margin:14px 0 0;color:var(--leise);font-size:15px}#stand:empty{display:none}
+a{color:inherit;display:inline-block;padding:4px 0;text-underline-offset:3px}
+#quelle{margin-top:6px;font-size:15px}
+#rueckfrage{margin-top:14px}#rueckfrage button{flex:1}
+#listenfoto2{width:100%;margin-top:14px}
+#nochmalBarcode{margin-top:10px}
+
+/* Fester Knopf unten */
+body.mitLeiste{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+#leiste{position:fixed;left:0;right:0;bottom:0;padding:26px max(16px,env(safe-area-inset-left)) calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--grund) 26px);pointer-events:none}
+#leiste button{pointer-events:auto;box-shadow:var(--schatten);padding:0 14px;width:100%;max-width:488px;min-height:58px;margin:0 auto;border-radius:20px}
+
+footer{margin-top:26px;padding:0 4px;font-size:15px;color:var(--leise)}
+footer strong{color:var(--ink)}
+footer details{margin:0 -4px;color:var(--ink)}
+
 /* Anzeige, während ein Foto gelesen wird */
 #vorschau,#strich,#balken,#zeilen,#abbruch{display:none}
-.arbeitet #vorschau,.arbeitet #strich,.arbeitet #balken,.arbeitet #zeilen,.arbeitet #abbruch{display:block}
+.arbeitet #vorschau,.arbeitet #strich,.arbeitet #balken,.arbeitet #zeilen{display:block}
+.arbeitet #abbruch{display:flex}
 .arbeitet #listenfoto,.arbeitet #start,.arbeitet details{display:none}
-.arbeitet #sucher{aspect-ratio:4/3!important}
-#vorschau{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.7)}
-#strich{position:absolute;inset:0;border-bottom:3px solid #fff;background:linear-gradient(transparent 70%,rgb(255 255 255/.35));animation:strich 2.2s ease-in-out infinite alternate}
+.arbeitet #sucher::after{display:none}
+#vorschau{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.72)}
+#strich{position:absolute;inset:0;border-bottom:3px solid var(--mond);background:linear-gradient(transparent 65%,rgb(201 167 255/.5));animation:strich 2.2s ease-in-out infinite alternate}
 @keyframes strich{from{transform:translateY(-98%)}to{transform:none}}
-#balken{height:8px;margin-top:14px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,var(--linie) 35%,transparent)}
-#fuellung{height:100%;background:#2f7de1;transform-origin:left;transition:transform .3s}
+#balken{height:10px;margin-top:20px;border-radius:5px;overflow:hidden;background:var(--linie)}
+#fuellung{height:100%;border-radius:5px;background:light-dark(#7d4fd0,#b48cff);transform-origin:left;transition:transform .3s}
 .offen #fuellung{animation:puls 1.2s ease-in-out infinite alternate}
 @keyframes puls{from{opacity:.35}to{opacity:1}}
-.arbeitet #meldung{margin:10px 0 0;color:var(--ink);font-weight:600}
-#zeilen{min-height:1.5em;margin:0;color:var(--leise);font-size:15px}
-@media(prefers-reduced-motion:reduce){#strich{animation-name:puls;background:none;border:0}}
+.arbeitet #meldung{margin:14px 2px 0;color:var(--ink);font:650 19px/1.4 var(--rund)}
+#zeilen{min-height:1.5em;margin:0 2px 18px;color:var(--leise);font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){#strich{animation-name:puls;background:none;border:0}button,summary::after{transition:none}}
