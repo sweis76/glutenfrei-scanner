@@ -143,6 +143,21 @@ function findeWarnungDavor(text) {
   return null;
 }
 
+// Hinter der Liste folgt oft Fließtext: Anleitung, Werbung, Adresse. Die Liste endet vor dem ersten Satz, der kaum Zutaten nennt.
+// Undeutlich gelesene Sätze und Aufzählungen mit vielen Kommas bleiben drin, das könnten noch Zutaten sein.
+function findeSatzNachListe(text, ende, woerter) {
+  for (const t of text.slice(0, ende).matchAll(/[a-zäöüß)\]*%]\.\s+(?=[A-ZÄÖÜ0-9*„(])/g)) {
+    if (/\b[a-z]\.\s+$/i.test(t.input.slice(0, t.index + t[0].length))) continue; // Abkürzung wie "S. thermophilus"
+    const von = t.index + t[0].length, satz = text.slice(von, ende).split(/[a-zäöüß)]\.(?:\s|$)/)[0];
+    const lang = satz.match(/[a-zäöüß]{4,}/gi) || [];
+    const zutaten = lang.filter((w) => BEKANNT.test(w)).length;
+    const gelesen = woerter.filter((w) => /[a-zäöüß]{4,}/i.test(w.text) && satz.includes(w.text));
+    if (lang.length >= 3 && zutaten / lang.length < 0.25 && (satz.match(/,/g) || []).length < 3 && !satz.includes("[…]")
+      && gelesen.length && gelesen.every((w) => w.sicher >= 80)) return von;
+  }
+  return ende;
+}
+
 // Für die Anzeige: nur die Zutatenliste, dazu jeder Satz dahinter mit einer Markierung oder einem "Kann ... enthalten".
 // Bewertet wird immer der ganze Text. Bricht die Liste ohne Punkt ab, wird nichts weggelassen, es könnte noch etwas folgen.
 function kuerze(stuecke, text, ende) {
@@ -180,10 +195,11 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   const stuecke = markiere(text, { ausFoto: true, alsGlutenfreiAusgewiesen: angabe });
   // Nur die deutsche Liste zählt für die Lesbarkeit, nicht Hinweise, Tabellen oder andere Sprachen dahinter.
   // Endet der Textblock der Liste mit einem Punkt, ist sie vollständig. Unlesbares daneben spielt dann keine Rolle.
-  const schnitt = text.search(/ingr[eé]dients|kann spuren|hinweis|nach dem öffnen|mindestens haltbar|(?:durchschnittliche )?nährwert|brennwert|referenzmenge|bezogen auf/i);
+  const schnitt = text.search(/ingr[eé]dients|kann spuren|hinweis|nach dem öffnen|mindestens haltbar|(?:durchschnittliche )?nährwert|brennwert|referenzmenge|bezogen auf|\bzubereitung[a-zäöü]*\s*:|\b(?:netto)?füllmenge|\bungeöffnet\b|\b(?:trocken|kühl|gekühlt|dunkel) (?:und |lagern|aufbewahren)/i);
   const roh = String(gelesen.text), block = glaette(roh.slice(Math.max(0, findeListe(roh))).split(/\n\s*\n/)[0]);
   let ende = schnitt > 0 ? schnitt : text.length;
   if (block.endsWith(".") && text.startsWith(block)) ende = Math.min(ende, block.length);
+  ende = findeSatzNachListe(text, ende, gelesen.woerter);
   const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, stuecke: anfang < 0 ? stuecke : kuerze(stuecke, text, ende) });
   const fund = (...gruende) => ({ ...antwort("unklar", ...gruende), fund: true }); // unklar wegen eines Hinweises auf Gluten
   const sicher = stuecke.filter((s) => s.art === "gluten");
@@ -220,12 +236,15 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   if (anfang < 0) return antwort("unklar", "Auf dem Foto ist keine Zutatenliste zu erkennen.", "Sie steht meist auf der Rückseite. Fotografiere sie ganz, ab dem Wort „Zutaten“.");
   const liste = text.slice(0, ende);
   const woerter = (liste.match(/[a-zäöüß]{4,}/gi) || []);
+  const inListe = gelesen.woerter.filter((w) => liste.includes(w.text));
+  const sicherheit = leseSicherheit(inListe.length ? inListe : gelesen.woerter); // nur die Liste zählt, nicht verschnörkelte Logos
   const bekannt = woerter.filter((w) => BEKANNT.test(w) || FUELLWORT.test(w)).length;
-  if (bekannt < 1 || bekannt / woerter.length < 0.3 || leseSicherheit(gelesen.woerter) < 60)
+  if (bekannt < 1 || bekannt / woerter.length < 0.3 || sicherheit < 60)
     return antwort("unklar", "Die Zutatenliste war schlecht zu lesen.", "Versuche es mit mehr Licht, geradem Blick und etwas Abstand.");
   // Nachfragen nur, wenn Wörter unsicher gelesen wurden, eine Zeile fehlt ("[…]") oder die Liste sehr kurz ist
   const unsichereWoerter = gelesen.woerter.some((w) => w.sicher < 75 && /[a-zäöüß]{4,}/i.test(w.text) && liste.includes(w.text));
-  const unsicher = gelesen.unvollstaendig || unsichereWoerter || liste.includes("[…]") || bekannt < 3 || leseSicherheit(gelesen.woerter) < 90;
+  const unsicher = gelesen.unvollstaendig || unsichereWoerter || liste.includes("[…]") || sicherheit < 90
+    || (bekannt < 3 && !(liste.trim().endsWith(".") && sicherheit >= 95 && bekannt >= woerter.length - 1)); // "Zutaten: Mais, Salz." ist kurz, aber vollständig
   if (angabe) return antwort("packung", "In der gelesenen Liste steht kein Widerspruch dazu.",
     ...(unsicher && !bestaetigt ? ["Ein Teil der Liste war schwer zu lesen. Schau dort auf die Packung."] : []), ...hinweise);
   if (unsicher && !bestaetigt) return antwort("pruefen", "Auf dem Foto wurde kein Gluten gefunden. Ein Teil der Liste war aber schwer zu lesen.", ...hinweise);

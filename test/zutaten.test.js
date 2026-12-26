@@ -77,3 +77,16 @@ zeig('ohne tabelle','ZUTATEN:\nSpargel, Wasser, Salz.\n\nKohlenhydrate\n\n*Refer
 zeig('spuren bleiben','ZUTATEN: Spargel, Wasser, Salz.\n\nBrennwert 3 g. Kann Spuren von Weizen enthalten. Trocken lagern.','ZUTATEN: Spargel, Wasser, Salz. …  Kann Spuren von Weizen enthalten.');
 zeig('liste ohne ende','ZUTATEN: Spargel, Wasser, NÄHRWERTE** Speisesalz, Zucker','ZUTATEN: Spargel, Wasser, NÄHRWERTE** Speisesalz, Zucker');
 f('l statt i','Zutaten: Zucker, Welzenmehl, Salz','gluten');
+// Popcorn: Anleitung direkt hinter der Liste
+const POP='Popcorn-Mais für die Mikrowelle, gezuckert\nZutaten: Maiskörner 69 %, Zucker 21%, Palmfett.\n';
+const ANL='1. Äußere Verpackung entfernen – Beutel auseinanderfalten.\nBeutel flach mit der Vorderseite nach unten in die Mitte des Mikrowellenherdes legen.';
+p('popcorn',POP+'Zubereitung:\n'+ANL,'keine',{});
+p('anleitung ohne ueberschrift',POP+ANL,'keine',{});
+zeig('popcorn',POP+'Zubereitung:\n'+ANL,'Zutaten: Maiskörner 69 %, Zucker 21%, Palmfett. ');
+zeig('fliesstext',POP+ANL,'Zutaten: Maiskörner 69 %, Zucker 21%, Palmfett. ');
+p('spuren hinter anleitung',POP+'Zubereitung:\n'+ANL+' Kann Spuren von Weizen enthalten.','unklar',{});
+p('gluten hinter anleitung',POP+ANL+' Enthält Weizenmehl.','gluten',{});
+p('hafer hinter anleitung',POP+ANL+' Mit Haferflocken servieren.','unklar',{});
+p('zubereitung in der liste','Zutaten: Fruchtzubereitung (Erdbeeren, Zucker), Milch, Joghurtkulturen.','keine',{});
+p('kurze liste vollstaendig','Zutaten: Mais, Salz.','keine',{});
+t('undeutlicher satz bleibt in der liste',()=>{const x=g('Zutaten: Mais, Zucker, Salz. Rogqmhl Wizzan Grstnm Sirpu Extrkt');for(const w of x.woerter.slice(4))w.sicher=70;a.equal(['pruefen','unklar'].includes(bewerteFotos([x]).ergebnis),true)});
