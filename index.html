@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self'; connect-src 'self' https://world.openfoodfacts.org; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; connect-src 'self' https://world.openfoodfacts.org; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Luna’s Glutenfrei Scanner</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <header><h1>Luna’s Glutenfrei Scanner</h1></header>
@@ -16,12 +16,17 @@
   <section id="scanner" aria-label="Produkt prüfen">
     <div id="sucher">
       <video id="video" playsinline muted hidden></video>
+      <img id="vorschau" alt="">
+      <div id="strich" aria-hidden="true"></div>
       <div id="rahmen" aria-hidden="true" hidden></div>
       <button id="listenfoto" type="button">Zutatenliste fotografieren</button>
     </div>
     <button id="stopp" type="button" class="leise" hidden>Kamera ausschalten</button>
     <button id="start" type="button" class="leise">Barcode scannen</button>
+    <div id="balken" aria-hidden="true"><div id="fuellung"></div></div>
     <p id="meldung" role="status"></p>
+    <p id="zeilen" aria-hidden="true"></p>
+    <button id="abbruch" type="button" class="leise">Abbrechen</button>
     <details id="andere">
       <summary>Foto wählen oder Nummer eingeben</summary>
       <button id="mediathek" type="button" class="leise">Foto der Zutatenliste wählen</button>
@@ -81,9 +86,9 @@
   </details>
 </footer>
 <script src="lib/zxing_reader.js"></script>
-<script src="regeln.js?v=15"></script>
-<script src="zutaten.js?v=15"></script>
-<script src="foto.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="regeln.js?v=16"></script>
+<script src="zutaten.js?v=16"></script>
+<script src="foto.js?v=16"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

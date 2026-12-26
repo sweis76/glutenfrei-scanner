@@ -252,7 +252,8 @@ function findeListenbereich(bloecke, { breite, hoehe }) {
   };
 }
 
-async function lies({ gross, klein }) {
+// Meldet zwischendurch { zeile, zeilen, anteil }, damit die Seite den Fortschritt zeigen kann.
+async function lies({ gross, klein }, melde) {
   const modelle = await bereit;
   const zeiten = [performance.now()];
   const kaesten = await findeZeilen(modelle.zeilen, klein);
@@ -271,6 +272,10 @@ async function lies({ gross, klein }) {
   const laenge = (g) => g.reduce((a, k) => a + k.b / k.h, 0);
   gruppen.sort((a, b) => laenge(b) - laenge(a));
   const bloecke = [], gelesen = [];
+  // Lange Zeilen dauern länger, darum zählt für den Anteil die Länge
+  const arbeit = laenge(auswahl);
+  let zeile = 0, geschafft = 0;
+  melde({ zeile, zeilen: auswahl.length, anteil: 0 });
   for (const [nr, gruppe] of gruppen.entries()) {
     if (!gruppe.length) continue;
     const richtung = await findeRichtung(modelle, gross, gruppe), stuecke = [];
@@ -283,6 +288,8 @@ async function lies({ gross, klein }) {
         k = { ...kasten, b: kasten.h, h: kasten.b };
       }
       const { text, sicher } = await leseZeile(modelle, gross, k, winkel);
+      geschafft += kasten.b / kasten.h;
+      melde({ zeile: ++zeile, zeilen: auswahl.length, anteil: Math.min(1, geschafft / arbeit) });
       if (text && sicher >= 0.5) stuecke.push({ ...k, winkel, text, sicher });
       else if (text.length > 4 && k.b > 4 * k.h) stuecke.push({ ...k, winkel, text: "[…]", sicher }); // unlesbare Zeile sichtbar machen
     }
@@ -299,5 +306,5 @@ async function lies({ gross, klein }) {
 
 bereit.then(() => postMessage({ bereit: true }), (fehler) => postMessage({ fehler: fehler.message }));
 onmessage = async ({ data }) => {
-  try { postMessage({ ergebnis: await lies(data) }); } catch (fehler) { postMessage({ fehler: String(fehler?.message || fehler) }); }
+  try { postMessage({ ergebnis: await lies(data, (fortschritt) => postMessage({ fortschritt })) }); } catch (fehler) { postMessage({ fehler: String(fehler?.message || fehler) }); }
 };

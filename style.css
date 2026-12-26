@@ -47,3 +47,18 @@ body.mitLeiste{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 #leiste button{display:block;width:100%;max-width:488px;margin:0 auto}
 textarea{display:block;width:100%;margin-bottom:10px;padding:12px 14px;border:1px solid var(--linie);border-radius:12px;background:transparent;color:inherit;font:inherit}
 #textformular{margin-top:6px}#textformular button{width:100%}
+/* Anzeige, während ein Foto gelesen wird */
+#vorschau,#strich,#balken,#zeilen,#abbruch{display:none}
+.arbeitet #vorschau,.arbeitet #strich,.arbeitet #balken,.arbeitet #zeilen,.arbeitet #abbruch{display:block}
+.arbeitet #listenfoto,.arbeitet #start,.arbeitet details{display:none}
+.arbeitet #sucher{aspect-ratio:4/3!important}
+#vorschau{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.7)}
+#strich{position:absolute;inset:0;border-bottom:3px solid #fff;background:linear-gradient(transparent 70%,rgb(255 255 255/.35));animation:strich 2.2s ease-in-out infinite alternate}
+@keyframes strich{from{transform:translateY(-98%)}to{transform:none}}
+#balken{height:8px;margin-top:14px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,var(--linie) 35%,transparent)}
+#fuellung{height:100%;background:#2f7de1;transform-origin:left;transition:transform .3s}
+.offen #fuellung{animation:puls 1.2s ease-in-out infinite alternate}
+@keyframes puls{from{opacity:.35}to{opacity:1}}
+.arbeitet #meldung{margin:10px 0 0;color:var(--ink);font-weight:600}
+#zeilen{min-height:1.5em;margin:0;color:var(--leise);font-size:15px}
+@media(prefers-reduced-motion:reduce){#strich{animation-name:puls;background:none;border:0}}

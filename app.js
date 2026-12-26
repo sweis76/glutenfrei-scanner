@@ -230,19 +230,43 @@ function zeigeProdukt(ausgang, nummer) {
   });
 }
 
+// Während ein Foto gelesen wird: Foto mit laufendem Strich, Balken und Text. Die übrigen Knöpfe sind so lange weg.
+function zeigeArbeit(datei) {
+  el("scanner").classList.add("arbeitet");
+  el("vorschau").src = URL.createObjectURL(datei);
+  zeigeFortschritt({ text: "Foto wird vorbereitet …", anteil: 0.01 });
+}
+function beendeArbeit() {
+  if (!el("scanner").classList.contains("arbeitet")) return;
+  el("scanner").classList.remove("arbeitet");
+  URL.revokeObjectURL(el("vorschau").src); // Foto wieder aus dem Speicher nehmen
+  el("vorschau").removeAttribute("src");
+}
+function zeigeFortschritt({ text, anteil, zeile, zeilen }) {
+  if (el("meldung").textContent !== text) melde(text); // nur bei Änderung, sonst liest die Sprachausgabe es ständig vor
+  el("zeilen").textContent = zeile ? `Zeile ${zeile} von ${zeilen}` : "";
+  el("balken").classList.toggle("offen", anteil === undefined);
+  el("fuellung").style.transform = `scaleX(${anteil ?? 1})`;
+}
+
 async function pruefeListenfoto(datei) {
   const meiner = ++durchgang;
   stoppeKamera();
-  zeigeStart("Zutatenliste wird gelesen. Beim ersten Mal dauert das etwas länger …");
+  beendeArbeit();
+  zeigeStart("");
+  zeigeArbeit(datei);
   scrollTo(0, 0);
   let gelesen;
   try {
-    gelesen = await leseText(datei);
+    gelesen = await leseText(datei, (stand) => { if (meiner === durchgang) zeigeFortschritt(stand); });
   } catch {
-    if (meiner === durchgang) melde("Das Foto ließ sich nicht lesen. Prüfe die Internetverbindung und versuche es noch einmal.");
+    if (meiner !== durchgang) return;
+    beendeArbeit();
+    melde("Das Foto ließ sich nicht lesen. Prüfe die Internetverbindung und versuche es noch einmal.");
     return;
   }
   if (meiner !== durchgang) return;
+  beendeArbeit();
   bewerteGelesenes(gelesen, gelesen.ersatz ? "Mit der Ersatz-Texterkennung vom Foto gelesen, kann Fehler enthalten." : "Automatisch vom Foto gelesen, kann Fehler enthalten.");
 }
 
@@ -285,6 +309,7 @@ function neuesProdukt() { warnung = null; starteKamera(); }
 el("start").addEventListener("click", neuesProdukt);
 el("nochmalBarcode").addEventListener("click", neuesProdukt);
 el("stopp").addEventListener("click", () => { durchgang++; stoppeKamera(); melde(""); });
+el("abbruch").addEventListener("click", () => { durchgang++; brichLesenAb(); beendeArbeit(); melde(""); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && kamera) { durchgang++; stoppeKamera(); melde("Kamera wurde ausgeschaltet."); }
 });

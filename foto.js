@@ -5,7 +5,7 @@ let leserProzess = null;
 
 function starteLeser() {
   leserProzess ??= new Promise((fertig, fehler) => {
-    const prozess = new Worker("textleser.js?v=15", { type: "module" });
+    const prozess = new Worker("textleser.js?v=16", { type: "module" });
     const aus = (grund) => { prozess.terminate(); leserProzess = null; fehler(new Error(grund)); };
     prozess.onerror = (e) => aus(e.message || "Texterkennung nicht gestartet");
     prozess.onmessage = ({ data }) => data.bereit ? fertig(prozess) : aus(data.fehler);
@@ -24,7 +24,7 @@ const bildpunkte = (flaeche) => ({
 });
 
 // Schickt einen Ausschnitt des Fotos an die Texterkennung. Sie braucht zwei Größen: klein zum Finden der Zeilen, groß zum Lesen.
-function leseAusschnitt(prozess, bild, { links, oben, rechts, unten }) {
+function leseAusschnitt(prozess, bild, { links, oben, rechts, unten }, melde) {
   const x = links * bild.width, y = oben * bild.height, b = (rechts - links) * bild.width, h = (unten - oben) * bild.height;
   const male = (laengste, hoechstens, raster) => {
     const faktor = Math.min(hoechstens, laengste / Math.max(b, h)), flaeche = document.createElement("canvas");
@@ -40,22 +40,27 @@ function leseAusschnitt(prozess, bild, { links, oben, rechts, unten }) {
   const auftrag = { gross: male(2400, 1, 1), klein: male(1280, 2, 32) };
   return mitZeitgrenze(new Promise((fertig, fehler) => {
     prozess.onerror = (e) => fehler(new Error(e.message || "Texterkennung abgebrochen"));
-    prozess.onmessage = ({ data }) => data.ergebnis ? fertig(data.ergebnis) : fehler(new Error(data.fehler));
+    prozess.onmessage = ({ data }) => data.fortschritt ? melde(data.fortschritt) : data.ergebnis ? fertig(data.ergebnis) : fehler(new Error(data.fehler));
     prozess.postMessage(auftrag, [auftrag.gross.daten.buffer, auftrag.klein.daten.buffer]);
   }), 60);
 }
 
 // Liest erst das ganze Foto. War die Zutatenliste nicht ganz sicher zu lesen, wird sie herangezoomt und noch einmal gelesen.
-async function leseMitNeuemLeser(datei) {
+async function leseMitNeuemLeser(datei, melde) {
+  melde({ text: "Texterkennung wird geladen …", anteil: 0.03 });
   const prozess = await mitZeitgrenze(starteLeser(), 90);
   const bild = await createImageBitmap(datei);
+  // Der Balken teilt sich auf: ganzes Foto bis 75 %, der genaue Blick auf die Liste den Rest
+  const schritt = (text, von, bis) => ({ zeile, zeilen, anteil }) => melde({ text, zeile, zeilen, anteil: von + (bis - von) * anteil });
+  melde({ text: "Textzeilen werden gesucht …", anteil: 0.08 });
   try {
-    const ganzes = await leseAusschnitt(prozess, bild, { links: 0, oben: 0, rechts: 1, unten: 1 });
+    const ganzes = await leseAusschnitt(prozess, bild, { links: 0, oben: 0, rechts: 1, unten: 1 }, schritt("Text wird gelesen …", 0.15, 0.75));
     const bereich = ganzes.liste;
     if (!bereich || bereich.klar) return [ganzes];
     const anteil = Math.max((bereich.rechts - bereich.links) * bild.width, (bereich.unten - bereich.oben) * bild.height) / Math.max(bild.width, bild.height);
     if (anteil > 0.8) return [ganzes]; // schon groß genug, Zoomen bringt nichts
-    const nah = await leseAusschnitt(prozess, bild, bereich).catch(() => null);
+    melde({ text: "Zutatenliste wird genauer gelesen …", anteil: 0.78 });
+    const nah = await leseAusschnitt(prozess, bild, bereich, schritt("Zutatenliste wird genauer gelesen …", 0.8, 1)).catch(() => null);
     return nah?.text ? [ganzes, { ...nah, nah: true }] : [ganzes];
   } finally {
     bild.close();
@@ -63,10 +68,20 @@ async function leseMitNeuemLeser(datei) {
 }
 
 // Gibt eine Liste von { text, woerter } zurück, sicher ist die Lesesicherheit von 0 bis 100.
-async function leseText(datei) {
+//   melde   bekommt den Fortschritt: { text, anteil (0 bis 1, ohne Angabe unbekannt), zeile, zeilen }
+let brichAb = null; // bricht das laufende Lesen ab
+function brichLesenAb() {
+  beendeLeser();
+  brichAb?.();
+}
+async function leseText(datei, melde = () => {}) {
+  let abgebrochen = false;
+  const abbruch = new Promise((_, fehler) => { brichAb = () => { abgebrochen = true; fehler(new Error("abgebrochen")); }; });
   try {
-    return await leseMitNeuemLeser(datei);
+    return await Promise.race([leseMitNeuemLeser(datei, (stand) => { if (!abgebrochen) melde(stand); }), abbruch]);
   } catch (fehler) {
+    if (abgebrochen) throw fehler;
+    melde({ text: "Zweiter Versuch, das dauert etwas länger …" });
     console.warn("Ersatz-Texterkennung:", fehler.message);
     beendeLeser();
     const gelesen = await leseTextErsatz(datei);
