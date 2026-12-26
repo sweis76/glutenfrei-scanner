@@ -49,6 +49,8 @@ function markiere(roh, { ausFoto = false, alsGlutenfreiAusgewiesen = false } = {
   });
   suche = suche.replace(HAFER_GLUTENFREI, (t) => "·".repeat(t.length));
   if (ausFoto) suche = suche.replace(/\bgl[a-zäöü]{3,4}[\s-]?fr(e[ei]|[a-z|]{1,2})\b/gi, (t) => "·".repeat(t.length)); // "Gluton free"
+  // "Kein Gluten" ist kein Fund, "nicht frei von Gluten" schon. Getreide bleibt immer markiert, auch in "ohne Weizen".
+  if (ausFoto) suche = suche.replace(/(?<!\bnicht\s+)\b(?:kein|ohne|frei von)\s+gluten\b/gi, (t) => "·".repeat(t.length));
   for (const harmlos of HARMLOS) suche = suche.replace(harmlos, (t) => "·".repeat(t.length));
   const art = new Array(text.length).fill("");
   const spur = [];
@@ -143,6 +145,14 @@ function findeWarnungDavor(text) {
   return null;
 }
 
+// Nennt das Foto ohne Zutatenliste ein glutenfreies Produkt, etwa "Glutenfreies Hafer-Müsli"? Das ist nur ein Hinweis, kein Ergebnis:
+// Werbung und Rezepte nennen oft auch andere Produkte.
+function findeNameGlutenfrei(text, woerter) {
+  const treffer = [...text.matchAll(PRODUKTNAME)].find((t) => !istVerneint(text, t.index, t.index + t[0].length)
+    && t[0].split(" ").every((teil) => woerter.some((w) => w.text.includes(teil) && w.sicher >= 90)));
+  return treffer ? [`Auf dem Foto steht auch „${treffer[0]}“. Ob dieses Produkt gemeint ist, siehst du vorne auf der Packung.`] : [];
+}
+
 // Hinter der Liste folgt oft Fließtext: Anleitung, Werbung, Adresse. Die Liste endet vor dem ersten Satz, der kaum Zutaten nennt.
 // Undeutlich gelesene Sätze und Aufzählungen mit vielen Kommas bleiben drin, das könnten noch Zutaten sein.
 function findeSatzNachListe(text, ende, woerter) {
@@ -200,17 +210,25 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   let ende = schnitt > 0 ? schnitt : text.length;
   if (block.endsWith(".") && text.startsWith(block)) ende = Math.min(ende, block.length);
   ende = findeSatzNachListe(text, ende, gelesen.woerter);
-  const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, stuecke: anfang < 0 ? stuecke : kuerze(stuecke, text, ende) });
+  const antwort = (ergebnis, ...gruende) => ({ ergebnis, gruende, liste: text, mitUeberschrift: anfang >= 0, stuecke: anfang < 0 ? stuecke : kuerze(stuecke, text, ende) });
   const fund = (...gruende) => ({ ...antwort("unklar", ...gruende), fund: true }); // unklar wegen eines Hinweises auf Gluten
   const sicher = stuecke.filter((s) => s.art === "gluten");
   const spuren = stuecke.filter((s) => s.spur && s.art);
   let moeglich = stuecke.filter((s) => s.art === "moeglich");
 
-  if (anfang < 0 && REZEPT.test(ganz))
-    return antwort("unklar", "Das ist ein Rezept, nicht die Zutatenliste.", "Die Zutatenliste steht an einer anderen Stelle der Packung, oft an der Seite. Sie beginnt mit „Zutaten:“.");
+  // Ohne Zutatenliste wird der Text nicht angezeigt. Er wäre nur verwirrend, Funde stehen in den Gründen.
+  const ohneListe = (...gruende) => ({ ...antwort("unklar", ...gruende), ohneListe: true });
+  if (anfang < 0 && REZEPT.test(ganz)) {
+    const gruende = ["Das ist ein Rezept, nicht die Zutatenliste."];
+    if (warnung) gruende.push(warnung);
+    if (spuren.length) return { ...ohneListe(`Möglicherweise Spuren: ${kommaListe(spuren)}.`, ...gruende), fund: true };
+    if (sicher.length) gruende.push(`Auf dem Foto steht auch: ${kommaListe(sicher)}. Das kann zum Rezept gehören oder zum Produkt.`);
+    else gruende.push(...findeNameGlutenfrei(ganz, gelesen.woerter));
+    return ohneListe(...gruende, "Die Zutatenliste steht an einer anderen Stelle der Packung, oft an der Seite. Sie beginnt mit „Zutaten:“.");
+  }
   if (sicher.length && (angabe || /gluten[\s-]?frei\b/i.test(ganz)))
     return fund("Auf dem Foto steht „glutenfrei“ und zugleich glutenhaltiges Getreide.", `Gefunden: ${kommaListe(sicher)}.`);
-  if (sicher.length) return antwort("gluten", `In der Zutatenliste steht: ${kommaListe(sicher)}.`);
+  if (sicher.length) return antwort("gluten", `${anfang < 0 ? "Auf dem Foto" : "In der Zutatenliste"} steht: ${kommaListe(sicher)}.`);
   if (warnung) return antwort("unklar", "Auf dem Foto steht kein Gluten, die Datenbank warnt aber.", warnung);
   if (spuren.length) return fund(`Möglicherweise Spuren: ${kommaListe(spuren)}.`);
 
@@ -233,7 +251,7 @@ function bewerteFoto(gelesen, { warnung = null, bestaetigt = false, angabe = fal
   }
   if (moeglich.length) return fund(`Das kann auf Gluten hinweisen: ${kommaListe(moeglich)}.`);
 
-  if (anfang < 0) return antwort("unklar", "Auf dem Foto ist keine Zutatenliste zu erkennen.", "Sie steht meist auf der Rückseite. Fotografiere sie ganz, ab dem Wort „Zutaten“.");
+  if (anfang < 0) return ohneListe("Auf dem Foto ist keine Zutatenliste zu erkennen.", ...findeNameGlutenfrei(ganz, gelesen.woerter), "Sie steht meist auf der Rückseite. Fotografiere sie ganz, ab dem Wort „Zutaten“.");
   const liste = text.slice(0, ende);
   const woerter = (liste.match(/[a-zäöüß]{4,}/gi) || []);
   const inListe = gelesen.woerter.filter((w) => liste.includes(w.text));

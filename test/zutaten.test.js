@@ -90,3 +90,15 @@ p('hafer hinter anleitung',POP+ANL+' Mit Haferflocken servieren.','unklar',{});
 p('zubereitung in der liste','Zutaten: Fruchtzubereitung (Erdbeeren, Zucker), Milch, Joghurtkulturen.','keine',{});
 p('kurze liste vollstaendig','Zutaten: Mais, Salz.','keine',{});
 t('undeutlicher satz bleibt in der liste',()=>{const x=g('Zutaten: Mais, Zucker, Salz. Rogqmhl Wizzan Grstnm Sirpu Extrkt');for(const w of x.woerter.slice(4))w.sicher=70;a.equal(['pruefen','unklar'].includes(bewerteFotos([x]).ergebnis),true)});
+// Rückseite mit Werbung und Rezept, ohne Zutatenliste
+const WERB='Allen, die kein Gluten essen können oder möchten, bieten Glutenfreie Flocken oder Glutenfreies Hafer-Müsli Schoko viele Möglichkeiten. Um eine Vermischung mit anderen Getreidearten zu vermeiden, gehen wir mit Sorgfalt vor.\n';
+const REZ='Zutaten für 6 Stück:\n60 g Kokosöl, 75 g gemahlene Mandeln.\nZubereitung:\nBackzeit: ca. 15 Minuten';
+const nur=(text,s)=>bewerteFotos([g(text,s)]);
+t('rezept: kein text, mit hinweis',()=>{const e=nur(WERB+REZ);a.equal(e.ergebnis,'unklar');a.equal(e.ohneListe,true);a.ok(e.gruende.some(x=>x.includes('„Glutenfreies Hafer-Müsli“')))});
+t('rezept: unsicher gelesen, kein hinweis',()=>a.ok(!nur(WERB+REZ,80).gruende.some(x=>x.includes('Hafer-Müsli'))));
+t('rezept: weizen wird genannt',()=>{const e=nur(WERB+REZ+' 100 g Weizenmehl');a.equal(e.ergebnis,'unklar');a.ok(e.gruende.some(x=>x.includes('Weizenmehl')));a.ok(!e.gruende.some(x=>x.includes('Hafer-Müsli')))});
+t('rezept: spuren zählen',()=>{const e=nur(REZ+'. Kann Spuren von Weizen enthalten.');a.equal(e.fund,true);a.ok(e.gruende[0].includes('Spuren'))});
+t('rezept: warnung der datenbank bleibt',()=>a.ok(bewerteFotos([g(REZ)],{warnung:'W'}).gruende.includes('W')));
+p('werbung ohne rezept',WERB,'unklar',{});
+m('kein gluten','kein Gluten, ohne Gluten','',{ausFoto:true});
+for(const s of ['nicht frei von Gluten','nicht ohne Gluten','Enthält Gluten','kein Weizengluten'])t('gluten bleibt: '+s,()=>a.ok(markiere(s,{ausFoto:true}).some(x=>x.art==='gluten')));

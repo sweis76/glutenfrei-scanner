@@ -145,8 +145,10 @@ let warnung = null; // Hinweis auf Gluten aus dem letzten Barcode-Scan, zählt a
 // Zeigt ein Ergebnis an.
 //   produkt, nummer  nach einem Barcode-Scan
 //   liste, herkunft  gelesener oder eingefügter Text der Zutatenliste und woher er kommt
+//   ohneListe        auf dem Foto war keine Zutatenliste, der gelesene Text wird dann nicht gezeigt
+//   mitUeberschrift  das Wort "Zutaten" wurde gefunden, sonst heißt der Text nur "Gelesener Text"
 //   ja, nein         was die Knöpfe einer Rückfrage tun
-function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, ja, nein }) {
+function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, ja, nein, ohneListe = false, mitUeberschrift = true }) {
   const [zeichen, titel, rat] = TEXTE[ergebnis];
   zeigeStart("");
   el("scanner").hidden = true;
@@ -155,12 +157,12 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, j
   el("zeichen").textContent = zeichen;
   el("titel").textContent = titel;
   // Bei "unklar" steht der wichtigste Grund gleich oben.
-  el("rat").textContent = ergebnis === "unklar" ? `${gruende[0]} ${rat}` : rat;
+  el("rat").textContent = ergebnis === "unklar" ? `${gruende[0]} ${ohneListe ? "Bitte fotografiere die Zutatenliste." : rat}` : rat;
   if (ergebnis === "unklar") gruende = gruende.slice(1);
   // textContent zeigt fremde Daten immer als reinen Text an, nie als Programmcode.
   const marke = Array.isArray(produkt?.brands) ? produkt.brands.join(", ") : produkt?.brands;
   const name = [produkt?.product_name_de || produkt?.product_name, marke, produkt?.quantity].filter(Boolean).join(", ");
-  el("produkt").textContent = name || (nummer ? `Barcode ${nummer}` : herkunft?.includes("Foto") ? "Foto der Zutatenliste" : "Eingefügter Text");
+  el("produkt").textContent = name || (nummer ? `Barcode ${nummer}` : herkunft?.includes("Foto") ? (ohneListe || !mitUeberschrift ? "Dein Foto" : "Foto der Zutatenliste") : "Eingefügter Text");
   el("gruende").replaceChildren(...gruende.map((grund) => {
     const punkt = document.createElement("li");
     punkt.textContent = grund;
@@ -170,6 +172,8 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, j
   el("stand").textContent = zeit ? `Barcode ${nummer}. Eintrag zuletzt geändert am ${new Date(zeit * 1000).toLocaleDateString("de-DE")}.` : "";
   el("quelle").href = nummer ? `https://world.openfoodfacts.org/product/${nummer}` : "";
   el("quelle").hidden = !produkt;
+  if (ohneListe) liste = null;
+  el("listentitel").textContent = mitUeberschrift ? "Zutatenliste" : "Gelesener Text";
   zeigeListe(ergebnis, liste, produkt, stuecke, herkunft);
   el("rueckfrage").hidden = !ja;
   el("ja").onclick = ja;
@@ -177,7 +181,7 @@ function zeige({ ergebnis, gruende, produkt, nummer, liste, stuecke, herkunft, j
   el("listenfoto2").hidden = ["gluten", "glutenfrei"].includes(ergebnis) || Boolean(ja);
   // Fehlt nur die Zutatenliste, ist das Foto der nächste Schritt: Knopf hervorheben
   const listeFehlt = ergebnis === "unklar" && produkt && el("listenteil").hidden;
-  el("listenfoto2").classList.toggle("leise", !listeFehlt);
+  el("listenfoto2").classList.toggle("leise", !listeFehlt && !ohneListe);
   if (listeFehlt) {
     const tipp = document.createElement("li");
     tipp.textContent = "Fotografiere die Zutatenliste auf der Packung, dann prüft die App sie.";
