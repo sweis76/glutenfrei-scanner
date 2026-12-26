@@ -5,7 +5,7 @@ let leserProzess = null;
 
 function starteLeser() {
   leserProzess ??= new Promise((fertig, fehler) => {
-    const prozess = new Worker("textleser.js?v=13", { type: "module" });
+    const prozess = new Worker("textleser.js?v=14", { type: "module" });
     const aus = (grund) => { prozess.terminate(); leserProzess = null; fehler(new Error(grund)); };
     prozess.onerror = (e) => aus(e.message || "Texterkennung nicht gestartet");
     prozess.onmessage = ({ data }) => data.bereit ? fertig(prozess) : aus(data.fehler);

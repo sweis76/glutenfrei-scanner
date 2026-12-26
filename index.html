@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <title>Luna’s Glutenfrei Scanner</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <header><h1>Luna’s Glutenfrei Scanner</h1></header>
@@ -16,14 +16,15 @@
   <section id="scanner" aria-label="Produkt prüfen">
     <div id="sucher">
       <video id="video" playsinline muted hidden></video>
-      <div id="rahmen" aria-hidden="true"></div>
-      <button id="start" type="button">Barcode scannen</button>
+      <div id="rahmen" aria-hidden="true" hidden></div>
+      <button id="listenfoto" type="button">Zutatenliste fotografieren</button>
     </div>
     <button id="stopp" type="button" class="leise" hidden>Kamera ausschalten</button>
-    <button id="listenfoto" type="button">Zutatenliste fotografieren</button>
+    <button id="start" type="button" class="leise">Barcode scannen</button>
     <p id="meldung" role="status"></p>
     <details id="andere">
-      <summary>Barcode als Foto oder Nummer eingeben</summary>
+      <summary>Foto wählen oder Nummer eingeben</summary>
+      <button id="mediathek" type="button" class="leise">Foto der Zutatenliste wählen</button>
       <button id="barcodefoto" type="button" class="leise">Foto vom Barcode wählen</button>
       <form id="formular">
         <label for="nummer">Barcodenummer, falls aufgedruckt</label>
@@ -63,11 +64,13 @@
       <button id="nein" type="button">Nein</button>
     </div>
     <button id="listenfoto2" type="button" class="leise">Zutatenliste fotografieren</button>
+    <button id="nochmalBarcode" type="button" class="leise">Barcode scannen</button>
   </section>
-  <input id="listendatei" type="file" accept="image/*" hidden>
+  <input id="listendatei" type="file" accept="image/*" capture="environment" hidden>
+  <input id="mediathekdatei" type="file" accept="image/*" hidden>
   <input id="barcodedatei" type="file" accept="image/*" hidden>
 </main>
-<div id="leiste" hidden><button id="nochmal" type="button">Nächstes Produkt scannen</button></div>
+<div id="leiste" hidden><button id="nochmal" type="button">Nächstes Produkt fotografieren</button></div>
 <footer>
   <p><strong>Die Packung gilt, nicht die App.</strong> Die Daten pflegen Freiwillige, und die Texterkennung macht Fehler. Beides kann falsch oder veraltet sein. Prüfe bei Zöliakie immer die Packung.</p>
   <details>
@@ -78,9 +81,9 @@
   </details>
 </footer>
 <script src="lib/zxing_reader.js"></script>
-<script src="regeln.js?v=13"></script>
-<script src="zutaten.js?v=13"></script>
-<script src="foto.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="regeln.js?v=14"></script>
+<script src="zutaten.js?v=14"></script>
+<script src="foto.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

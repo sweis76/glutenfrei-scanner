@@ -1,5 +1,5 @@
-// Ablauf der App: Kamera -> Barcode -> Abfrage bei Open Food Facts -> Anzeige.
-// Zweiter Weg: Foto der Zutatenliste -> Texterkennung (foto.js) -> Bewertung (zutaten.js) -> Anzeige.
+// Hauptweg: Foto der Zutatenliste -> Texterkennung (foto.js) -> Bewertung (zutaten.js) -> Anzeige.
+// Zweiter Weg: Kamera -> Barcode -> Abfrage bei Open Food Facts -> Anzeige.
 // Die Entscheidung über das Ergebnis steht in regeln.js und zutaten.js.
 const el = (id) => document.getElementById(id);
 const API = "https://world.openfoodfacts.org/api/v3.6/product/";
@@ -26,8 +26,8 @@ function stoppeKamera() {
   if (kamera) kamera.getTracks().forEach((spur) => spur.stop());
   kamera = null;
   el("video").srcObject = null;
-  el("video").hidden = el("stopp").hidden = true;
-  el("start").hidden = false;
+  el("video").hidden = el("stopp").hidden = el("rahmen").hidden = true;
+  el("start").hidden = el("listenfoto").hidden = false;
 }
 
 function zeigeStart(text) {
@@ -37,7 +37,7 @@ function zeigeStart(text) {
   melde(text);
 }
 
-// Der Knopf "Nächstes Produkt scannen" klebt unten am Bildschirm, solange ein Ergebnis zu sehen ist.
+// Der Knopf "Nächstes Produkt fotografieren" klebt unten am Bildschirm, solange ein Ergebnis zu sehen ist.
 function zeigeLeiste(an) {
   el("leiste").hidden = !an;
   document.body.classList.toggle("mitLeiste", an);
@@ -49,7 +49,7 @@ async function starteKamera() {
   zeigeStart("");
   scrollTo(0, 0);
   if (!navigator.mediaDevices?.getUserMedia) return melde("Dieser Browser gibt die Kamera nicht frei. Bitte tippe die Nummer ein.");
-  el("start").hidden = true;
+  el("start").hidden = el("listenfoto").hidden = true;
   melde("Kamera startet …");
   try {
     const strom = await navigator.mediaDevices.getUserMedia({
@@ -59,7 +59,7 @@ async function starteKamera() {
     if (meiner !== durchgang) return strom.getTracks().forEach((spur) => spur.stop());
     kamera = strom;
     el("video").srcObject = strom;
-    el("video").hidden = el("stopp").hidden = false;
+    el("video").hidden = el("stopp").hidden = el("rahmen").hidden = false;
     await el("video").play();
     melde("Halte den Barcode in den Rahmen.");
     await leseSchleife(meiner);
@@ -283,20 +283,28 @@ async function pruefeBarcodefoto(datei) {
 
 function neuesProdukt() { warnung = null; starteKamera(); }
 el("start").addEventListener("click", neuesProdukt);
-el("nochmal").addEventListener("click", neuesProdukt);
+el("nochmalBarcode").addEventListener("click", neuesProdukt);
 el("stopp").addEventListener("click", () => { durchgang++; stoppeKamera(); melde(""); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && kamera) { durchgang++; stoppeKamera(); melde("Kamera wurde ausgeschaltet."); }
 });
 // Die Texterkennung schon laden, während der Nutzer fotografiert
-el("listenfoto").addEventListener("click", () => { warnung = null; starteLeser(); el("listendatei").click(); });
-el("listenfoto2").addEventListener("click", () => { starteLeser(); el("listendatei").click(); });
+// "listendatei" öffnet direkt die Kamera, "mediathekdatei" die Auswahl vorhandener Fotos.
+// Die Warnung der Datenbank fällt erst weg, wenn wirklich ein Foto vom nächsten Produkt da ist, nicht schon beim Tippen.
+let anderesProdukt = false;
+function waehleListenfoto(eingabe, neu) { anderesProdukt = neu; starteLeser(); el(eingabe).click(); }
+el("listenfoto").addEventListener("click", () => waehleListenfoto("listendatei", true));
+el("nochmal").addEventListener("click", () => waehleListenfoto("listendatei", true));
+el("mediathek").addEventListener("click", () => waehleListenfoto("mediathekdatei", true));
+el("listenfoto2").addEventListener("click", () => waehleListenfoto("listendatei", false));
 el("barcodefoto").addEventListener("click", () => el("barcodedatei").click());
-for (const [id, pruefung] of [["listendatei", pruefeListenfoto], ["barcodedatei", pruefeBarcodefoto]]) {
+for (const [id, pruefung] of [["listendatei", pruefeListenfoto], ["mediathekdatei", pruefeListenfoto], ["barcodedatei", pruefeBarcodefoto]]) {
   el(id).addEventListener("change", () => {
     const datei = el(id).files[0];
     el(id).value = "";
-    if (datei) pruefung(datei);
+    if (!datei) return;
+    if (pruefung === pruefeListenfoto && anderesProdukt) warnung = null;
+    pruefung(datei);
   });
 }
 el("formular").addEventListener("submit", (ereignis) => {

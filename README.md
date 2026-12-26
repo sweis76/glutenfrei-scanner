@@ -1,6 +1,6 @@
 # Luna’s Glutenfrei Scanner
 
-Kleine Web-App: Barcode scannen, Produkt bei Open Food Facts nachschlagen, Ergebnis anzeigen.
+Kleine Web-App: Zutatenliste fotografieren oder Barcode scannen (Abfrage bei Open Food Facts), Ergebnis anzeigen.
 
 | Datei | Aufgabe |
 |---|---|

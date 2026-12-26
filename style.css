@@ -30,8 +30,8 @@ a{color:inherit;display:inline-block;padding:4px 0}
 #rueckfrage{margin-top:14px}#rueckfrage button{flex:1}
 #gruende:empty{display:none}
 .keine #urteil h2,.packung #urteil h2,.hafer #urteil h2{font-size:28px}
-#listenfoto{width:100%;margin-top:12px}
-#listenfoto2{width:100%;margin-top:14px}
+#sucher:has(#listenfoto:not([hidden])){aspect-ratio:2/1}
+#listenfoto2{width:100%;margin-top:14px}#nochmalBarcode{margin-top:14px}
 form{margin-top:18px}
 #listenteil{border-top:1px solid var(--linie);margin:14px 0;padding-top:12px}
 h3{font-size:17px;margin:0 0 6px}
